@@ -3,6 +3,7 @@
   import { Button } from "$lib/components/ui/button";
   import Github from "$lib/components/icons/Github.svelte";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
+  import ProjectStatusNote from "$lib/components/ProjectStatusNote.svelte";
   import { reveal } from "$lib/actions/reveal";
   import { track } from "$lib/analytics";
   import { resolve } from "$app/paths";
@@ -516,6 +517,8 @@
         </div>
       </div>
     </section>
+
+    <ProjectStatusNote />
   </main>
 
   <SiteFooter />

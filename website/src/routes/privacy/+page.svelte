@@ -8,7 +8,7 @@
   import { resolve } from "$app/paths";
   import { track } from "$lib/analytics";
   import { allowedMediaHosts, forgetMediaHost } from "$lib/allowed-media-hosts";
-  import { SITE_NAME, SITE_AUTHOR, CWS_URL } from "$lib/site";
+  import { SITE_NAME, SITE_AUTHOR, SITE_CONTACT_EMAIL as CONTACT_EMAIL, CWS_URL } from "$lib/site";
 
   const title = `Privacy Policy | ${SITE_NAME}`;
   const description = `What data ${SITE_NAME} touches and what we do (and don't do) with it.`;
@@ -22,8 +22,6 @@
   const GITHUB_PRIVACY =
     "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement";
   const PLAUSIBLE_HOME = "https://plausible.io/privacy-focused-web-analytics";
-
-  const CONTACT_EMAIL = "quickcards@alias.oseifert.ch";
 
   let rememberedHosts = $state<string[]>([]);
 

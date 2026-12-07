@@ -20,6 +20,10 @@ Works directly on Quizlet set pages: floating banner, one-click copy, merge mult
 **Web** ([quickcards.org](https://quickcards.org))
 Paste a vocab list, JSON, CSV, TSV, Markdown table, or TOML and get exports. Nothing to install. Share the URL and the export reproduces on the other side.
 
+## Project status
+
+QuickCards works as-is and bugs still get fixed. I am not actively building new features right now because the current features cover what I use, not because the project is dead. If something breaks, let me know; if you have a real use case worth building, tell me why. Either way, [open an issue](https://github.com/ImGajeed76/quick-cards/issues/new) or write to [quickcards@alias.oseifert.ch](mailto:quickcards@alias.oseifert.ch).
+
 ## Features
 
 - **Paste anything.** Single or multiple Quizlet URLs, vocab lists with 15+ separator styles, JSON (common shapes: `{term,definition}`, `{front,back}`, tuples, flat key→value), JSON Lines, quoted CSV, TSV, Markdown tables, TOML.

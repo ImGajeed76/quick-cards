@@ -14,6 +14,7 @@
   } from "@lucide/svelte";
   import Github from "$lib/components/icons/Github.svelte";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
+  import ProjectStatusNote from "$lib/components/ProjectStatusNote.svelte";
   import PdfFlashcardsPreview from "$lib/components/mockups/PdfFlashcardsPreview.svelte";
   import PdfListPreview from "$lib/components/mockups/PdfListPreview.svelte";
   import AnkiCardsPreview from "$lib/components/mockups/AnkiCardsPreview.svelte";
@@ -773,6 +774,8 @@
       </p>
     </div>
   </section>
+
+  <ProjectStatusNote />
 
   <SiteFooter />
 </div>
