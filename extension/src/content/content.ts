@@ -1,68 +1,152 @@
-import type { Flashcard, FlashcardSet } from "../lib/types";
+import type { FlashcardSet } from "../lib/types";
+import type { CachedSet } from "../lib/cache";
+import {
+  DEFAULT_MEDIA_BUDGET,
+  fetchSetMedia,
+  formatCards,
+  plural,
+  readResponseBytes,
+  resolveCardSep,
+  resolveTermSep,
+} from "@qcards/core";
+import { bytesToBase64, isQuizletMediaUrl } from "../lib/media-codec";
+import { fetchSetWithCache, type SetCache } from "../lib/quizlet-fetch";
+import { parseNextDataSet, setIdFromQuizletPath } from "../lib/quizlet-parse";
 
 // ── Quizlet page detection ──────────────────────────────
 
-/**
- * Check if this is a Quizlet set's main page (not a learning mode).
- * Main page URL patterns:
- *   quizlet.com/{id}/{slug}           — US/default
- *   quizlet.com/{cc}/{id}/{slug}      — international (e.g. /ch/, /de/, /fr/)
- * Learning modes are excluded:
- *   quizlet.com/{id}/{slug}/learn, /test, /match, /flashcards, etc.
- */
-function isQuizletSetMainPage(): boolean {
-  const path = window.location.pathname;
-  // Optional 2-letter country code prefix, then /{numeric-id}/{slug}, no further segments
-  const setPagePattern = /^\/(?:[a-z]{2}\/)?(\d+)\/[^/]+\/?$/;
-  return setPagePattern.test(path);
-}
-
-/** Extract the numeric set ID from the current URL, or null if not on a set page. */
 function getSetIdFromUrl(): string | null {
-  const match = window.location.pathname.match(/^\/(?:[a-z]{2}\/)?(\d+)\/[^/]+\/?$/);
-  return match?.[1] ?? null;
+  return setIdFromQuizletPath(window.location.pathname);
 }
 
 // ── Data loading ────────────────────────────────────────
 
+let cachedSetId: string | null = null;
 let dataPromise: Promise<FlashcardSet | null> | null = null;
 
 /**
- * Ask the background worker to load the set (cache check + API fetch).
- * Routed through the background so IndexedDB lives on the extension origin
- * rather than quizlet.com.
+ * Extension-origin IndexedDB cache proxied through the background worker.
+ * API fetches stay here in the content script so they run same-origin with
+ * the Quizlet tab (and its Cloudflare cookies), while cached sets stay off
+ * quizlet.com's storage.
  */
-async function loadSetViaBackground(setId: string): Promise<FlashcardSet | null> {
+const backgroundSetCache: SetCache = {
+  async get(setId: string): Promise<CachedSet | undefined> {
+    try {
+      const res = (await chrome.runtime.sendMessage({ action: "getCachedSet", setId })) as
+        { ok?: boolean; entry?: CachedSet | null } | undefined;
+      return res?.ok && res.entry ? res.entry : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+  async put(entry: CachedSet): Promise<void> {
+    try {
+      await chrome.runtime.sendMessage({ action: "putCachedSet", entry });
+    } catch {
+      // Cache writes are best-effort; export still succeeds without persistence.
+    }
+  },
+};
+
+function scrapeNextData(setId: string): FlashcardSet | null {
+  const raw = document.getElementById("__NEXT_DATA__")?.textContent;
+  return raw ? parseNextDataSet(raw, setId) : null;
+}
+
+async function loadSet(setId: string): Promise<FlashcardSet | null> {
+  const fromApi = await fetchSetWithCache(setId, backgroundSetCache);
+  if (fromApi && fromApi.cards.length > 0) return fromApi;
+  return scrapeNextData(setId);
+}
+
+function getData(setId: string | null = getSetIdFromUrl()): Promise<FlashcardSet | null> {
+  if (!setId) return Promise.resolve(null);
+  if (cachedSetId !== setId || !dataPromise) {
+    cachedSetId = setId;
+    const pending = loadSet(setId).then(
+      (result) => {
+        if (!result && dataPromise === pending) {
+          cachedSetId = null;
+          dataPromise = null;
+        }
+        return result;
+      },
+      () => {
+        if (dataPromise === pending) {
+          cachedSetId = null;
+          dataPromise = null;
+        }
+        return null;
+      },
+    );
+    dataPromise = pending;
+  }
+  return dataPromise;
+}
+
+async function fetchQuizletMediaInTab(
+  url: string,
+  rawMaxFileBytes: unknown,
+): Promise<string | null> {
+  if (!isQuizletMediaUrl(url)) return null;
+  const maxFileBytes =
+    typeof rawMaxFileBytes === "number" && Number.isFinite(rawMaxFileBytes) && rawMaxFileBytes > 0
+      ? Math.min(Math.floor(rawMaxFileBytes), DEFAULT_MEDIA_BUDGET.maxFileBytes)
+      : DEFAULT_MEDIA_BUDGET.maxFileBytes;
+
   try {
-    const res = await chrome.runtime.sendMessage({ action: "fetchSet", setId });
-    if (res?.ok && res.set?.cards?.length > 0) return res.set as FlashcardSet;
-    return null;
+    const res = await fetchSetMedia(url, {
+      provenance: "quizlet-page",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) return null;
+    const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
+    if (contentType.startsWith("text/html")) return null;
+    const bytes = await readResponseBytes(res, maxFileBytes);
+    if (!bytes) return null;
+    return bytesToBase64(bytes);
   } catch {
     return null;
   }
 }
 
-function getData(): Promise<FlashcardSet | null> {
-  if (!dataPromise) {
-    const setId = getSetIdFromUrl();
-    dataPromise = setId ? loadSetViaBackground(setId) : Promise.resolve(null);
-  }
-  return dataPromise;
-}
-
-// ── Message listener (for popup) ────────────────────────
+// ── Message listener (for popup and background) ─────────
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.action === "getCards") {
-    getData().then((data) => {
-      if (data) {
-        sendResponse(data);
-      } else {
-        sendResponse({ cards: [] });
-      }
-    });
+    const setId = getSetIdFromUrl();
+    getData(setId)
+      .then((data) => {
+        if (data) {
+          sendResponse({ ...data, setId });
+        } else {
+          sendResponse({ cards: [], setId });
+        }
+      })
+      .catch(() => {
+        sendResponse({ cards: [], setId });
+      });
+    return true;
   }
-  return true; // keep message channel open for async response
+
+  if (message.action === "fetchMedia") {
+    const url = typeof message.url === "string" ? message.url : "";
+    fetchQuizletMediaInTab(url, message.maxFileBytes)
+      .then((base64) => {
+        if (base64 !== null) {
+          sendResponse({ ok: true, base64 });
+        } else {
+          sendResponse({ ok: false });
+        }
+      })
+      .catch(() => {
+        sendResponse({ ok: false });
+      });
+    return true;
+  }
+
+  return false;
 });
 
 // ── Theme tokens (inline, since Tailwind isn't available on Quizlet) ─
@@ -84,8 +168,9 @@ const ELLIPSIS_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height=
 
 // ── Floating banner (auto-inject on set pages) ──────────
 
-function injectBanner(cardCount: number): void {
+function injectBanner(data: FlashcardSet): void {
   if (document.getElementById("quickcards-banner")) return;
+  const cardCount = data.cards.length;
 
   const banner = document.createElement("div");
   banner.id = "quickcards-banner";
@@ -115,7 +200,7 @@ function injectBanner(cardCount: number): void {
 
   banner.innerHTML = `
     <span style="color: ${T.muted};">
-      <strong style="color: ${T.foreground}; font-weight: 600; font-variant-numeric: tabular-nums;">${cardCount}</strong> cards
+      <strong style="color: ${T.foreground}; font-weight: 600; font-variant-numeric: tabular-nums;">${cardCount}</strong> ${plural(cardCount)}
     </span>
     <div style="width: 1px; height: 16px; background: ${T.border};"></div>
     <button id="quickcards-copy" style="
@@ -175,12 +260,26 @@ function injectBanner(cardCount: number): void {
 
   copyBtn.addEventListener("click", async () => {
     if (copyBtn.hasAttribute("disabled")) return;
+    if (!data.cards.length) return;
 
-    const data = await getData();
-    if (!data?.cards.length) return;
-
-    const text = data.cards.map((c: Flashcard) => `${c.term}\t${c.definition}`).join("\n");
-    await navigator.clipboard.writeText(text);
+    // The shared formatter, not a local join: it collapses newlines inside a
+    // term or definition, which would otherwise split one card into two records
+    // in the pasted text. It also honours the separators saved in the popup.
+    let termSep = "Tab";
+    let cardSep = "Newline";
+    try {
+      const saved = (await chrome.storage.sync.get({
+        termSeparator: termSep,
+        cardSeparator: cardSep,
+      })) as { termSeparator: string; cardSeparator: string };
+      termSep = saved.termSeparator;
+      cardSep = saved.cardSeparator;
+    } catch {
+      // No storage access. The defaults above are what the popup ships with.
+    }
+    await navigator.clipboard.writeText(
+      formatCards(data, resolveTermSep(termSep), resolveCardSep(cardSep)),
+    );
 
     copyBtn.textContent = "Copied";
     copyBtn.style.background = T.primaryMuted;
@@ -221,10 +320,11 @@ function injectBanner(cardCount: number): void {
 
 // ── Init ─────────────────────────────────────────────────
 
-if (isQuizletSetMainPage()) {
-  getData().then((data) => {
+const initialSetId = getSetIdFromUrl();
+if (initialSetId) {
+  getData(initialSetId).then((data) => {
     if (data && data.cards.length > 0) {
-      injectBanner(data.cards.length);
+      injectBanner(data);
     }
   });
 }

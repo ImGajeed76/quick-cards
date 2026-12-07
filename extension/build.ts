@@ -1,5 +1,6 @@
 import { execSync } from "child_process";
 import { rmSync, cpSync, mkdirSync } from "fs";
+import { sveltePlugin } from "./svelte-plugin";
 
 const isWatch = process.argv.includes("--watch");
 
@@ -18,7 +19,7 @@ async function build(): Promise<void> {
   // 1. Build TypeScript once into staging.
   console.log("1. Building TypeScript...");
   const buildConfigs = [
-    { entry: "src/popup/popup.ts", out: "popup.js" },
+    { entry: "src/popup/svelte/main.ts", out: "popup.js" },
     { entry: "src/content/content.ts", out: "content.js" },
     { entry: "src/background/background.ts", out: "background.js" },
   ];
@@ -31,6 +32,9 @@ async function build(): Promise<void> {
       minify: !isWatch,
       sourcemap: isWatch ? "inline" : "none",
       target: "browser",
+      // Only the popup has components, but the plugin is inert for entries
+      // that import no .svelte files.
+      plugins: [sveltePlugin],
     });
 
     if (!result.success) {
@@ -96,6 +100,11 @@ async function build(): Promise<void> {
   const sqlWasm = await Bun.file("node_modules/sql.js/dist/sql-wasm-browser.wasm").arrayBuffer();
   await Bun.write(`${STAGING}/sql-wasm-browser.wasm`, sqlWasm);
 
+  // DejaVu Sans is embedded in the PDF generator bundle; include its license
+  // notice in every target package as required by the Bitstream/DejaVu license.
+  const dejavuLicense = await Bun.file("../packages/qcards/fonts/DejaVu-LICENSE.txt").text();
+  await Bun.write(`${STAGING}/DejaVu-LICENSE.txt`, dejavuLicense);
+
   // 4. Materialize each target: copy staging, write target-specific manifest.
   console.log("\n4. Writing per-target outputs...");
   const baseManifest = await Bun.file("public/manifest.json").json();
@@ -125,11 +134,25 @@ function transformManifest(base: Record<string, unknown>, target: Target): Recor
     // ignores this branch via the per-target manifest.
     m.background = { scripts: ["background.js"] };
 
-    // AMO requires a stable ID.
+    // AMO requires a stable ID, and since November 2025 a declaration of what
+    // the extension collects.
+    //
+    // `required: ["none"]` because converting a set is entirely local: nothing
+    // has to leave the device for the extension to do its job.
+    //
+    // Both optional entries are things the user turns on. `websiteContent` is
+    // the Knowt import, which is the one path that sends card text to a third
+    // party, and is requested at first use rather than at install so the
+    // majority who never use it are never asked. `technicalAndInteraction` is
+    // the usage counter, which Firefox does not permit to be required.
     m.browser_specific_settings = {
       gecko: {
         id: "quickcards@oseifert.ch",
-        strict_min_version: "115.0",
+        strict_min_version: "140.0",
+        data_collection_permissions: {
+          required: ["none"],
+          optional: ["technicalAndInteraction", "websiteContent"],
+        },
       },
     };
   }
@@ -137,4 +160,7 @@ function transformManifest(base: Record<string, unknown>, target: Target): Recor
   return manifest;
 }
 
-build().catch(console.error);
+build().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

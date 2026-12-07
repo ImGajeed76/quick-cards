@@ -27,5 +27,11 @@
 
     // Ambient globals: Chrome extension APIs and the Bun runtime (build.ts, test/).
     "types": ["chrome", "bun"]
-  }
+  },
+
+  // Without these, `allowJs` plus no include made tsc sweep the whole project,
+  // dist/ included, so the gate was type-checking its own minified build output.
+  // Harmless until Svelte's output used private fields that tsc mis-parses.
+  "include": ["src/**/*", "test/**/*", "build.ts", "svelte-plugin.ts", "eslint.config.js"],
+  "exclude": ["dist", "node_modules"]
 }

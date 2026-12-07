@@ -60,7 +60,7 @@ Paste a vocab list, JSON, CSV, TSV, Markdown table, or TOML and get exports. Not
 
 ## Tech stack
 
-**Extension.** TypeScript, Bun, Alpine.js (CSP build), Tailwind v4, jsPDF + hyphen, ankipack + sql.js, Manifest V3 (Chrome and Firefox)
+**Extension.** TypeScript, Bun, Svelte 5, Tailwind v4, jsPDF + hyphen, ankipack + sql.js, Manifest V3 (Chrome and Firefox)
 
 **Web.** SvelteKit 2, Svelte 5 (runes), Tailwind v4, shadcn-svelte, Lucide, lz-string, jsPDF, ankipack, sql.js
 

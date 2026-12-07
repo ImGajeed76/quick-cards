@@ -3,11 +3,21 @@
   "name": "QuickCards",
   "version": "1.0.0",
   "description": "Export Quizlet flashcards to PDF, Anki, TXT, CSV, JSON, or one-click import into Knowt.",
-  "permissions": ["activeTab", "tabs", "storage", "clipboardWrite", "downloads", "cookies"],
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "storage",
+    "clipboardWrite",
+    "downloads",
+    "cookies",
+    "declarativeNetRequestWithHostAccess"
+  ],
   "host_permissions": [
     "*://*.quizlet.com/*",
     "https://knowt.com/*",
-    "https://3gso5evnnzbr7l4ubazdtfa4wq.appsync-api.us-east-1.amazonaws.com/*"
+    "https://3gso5evnnzbr7l4ubazdtfa4wq.appsync-api.us-east-1.amazonaws.com/*",
+    "https://cognito-identity.us-east-1.amazonaws.com/*",
+    "https://knowt-user-attachments.s3.us-east-1.amazonaws.com/*"
   ],
   "action": {
     "default_popup": "popup.html",

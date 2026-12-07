@@ -138,7 +138,6 @@
   <meta name="twitter:title" content={title} />
   <meta name="twitter:description" content={description} />
   <link rel="canonical" href={`${SITE_URL}/extension`} />
-  <link rel="preconnect" href="https://api.github.com" crossorigin="anonymous" />
   <!-- eslint-disable svelte/no-at-html-tags -->
   {@html appJsonLdHtml}
   {@html faqJsonLdHtml}

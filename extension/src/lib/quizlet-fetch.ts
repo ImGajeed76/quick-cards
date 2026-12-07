@@ -1,14 +1,20 @@
+import { egressFetch } from "@qcards/core";
 import type { Flashcard, FlashcardSet } from "./types";
+import type { CachedSet } from "./cache";
 import {
   applyLangsToCard,
   extractCardFromItem,
   normalizeLangCode,
   type StudiableItem,
 } from "./quizlet-parse";
-import { getCachedSet, putCachedSet } from "./cache";
 
 const API_BASE = "https://quizlet.com/webapi/3.4";
 const PER_PAGE = 500;
+
+export interface SetCache {
+  get(setId: string): Promise<CachedSet | undefined>;
+  put(entry: CachedSet): Promise<void>;
+}
 
 interface SetObject {
   title: string;
@@ -20,7 +26,7 @@ interface SetObject {
 }
 
 async function fetchSetObject(setId: string): Promise<SetObject> {
-  const res = await fetch(`${API_BASE}/sets/${setId}`);
+  const res = await egressFetch(`${API_BASE}/sets/${setId}`);
   if (!res.ok) throw new Error(`Sets API returned ${res.status}`);
   const data = await res.json();
   const s = data?.responses?.[0]?.models?.set?.[0];
@@ -51,7 +57,7 @@ async function fetchCardsFromApi(setId: string): Promise<Flashcard[]> {
     });
     if (pagingToken) params.set("pagingToken", pagingToken);
 
-    const res = await fetch(`${API_BASE}/studiable-item-documents?${params}`);
+    const res = await egressFetch(`${API_BASE}/studiable-item-documents?${params}`);
     if (!res.ok) throw new Error(`API returned ${res.status}`);
 
     const data = await res.json();
@@ -78,7 +84,7 @@ async function fetchCardsFromApi(setId: string): Promise<Flashcard[]> {
 /**
  * Fetch a Quizlet set, normalized for export. Returns a complete FlashcardSet
  * with TTS URLs corrected against the set's wordLang/defLang. Results are
- * cached in IndexedDB and reused on subsequent loads when the set's
+ * cached via `cache` and reused on subsequent loads when the set's
  * lastModified watermark matches.
  *
  * Failure model: if the set object call fails, we serve cached data
@@ -86,17 +92,20 @@ async function fetchCardsFromApi(setId: string): Promise<Flashcard[]> {
  * same fallback. Returns null only when there's no cache and the API is
  * unreachable, or when the set has zero cards.
  */
-export async function fetchSetWithCache(setId: string): Promise<FlashcardSet | null> {
+export async function fetchSetWithCache(
+  setId: string,
+  cache: SetCache,
+): Promise<FlashcardSet | null> {
   let setObj: SetObject;
   try {
     setObj = await fetchSetObject(setId);
   } catch (err) {
     console.warn("[QuickCards] /sets fetch failed, falling back to cache:", err);
-    const cached = await getCachedSet(setId);
+    const cached = await cache.get(setId);
     return cached?.data ?? null;
   }
 
-  const cached = await getCachedSet(setId);
+  const cached = await cache.get(setId);
   if (cached && cached.lastModified === setObj.lastModified) {
     return cached.data;
   }
@@ -123,7 +132,7 @@ export async function fetchSetWithCache(setId: string): Promise<FlashcardSet | n
     ...(setObj.thumbnailUrl ? { thumbnailUrl: setObj.thumbnailUrl } : {}),
   };
 
-  await putCachedSet({ setId, lastModified: setObj.lastModified, data: set });
+  await cache.put({ setId, lastModified: setObj.lastModified, data: set });
 
   return set;
 }

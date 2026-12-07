@@ -12,6 +12,7 @@ QuickCards is two surfaces sharing one brand:
 
 - `extension/`: browser extension (Chrome live, Firefox port in progress). Runs on quizlet.com, exports the open set (or merge of multiple open tabs) to Anki .apkg, PDF (vocab list, printable 2x4 cards), CSV, JSON, TXT, clipboard. Also one-click import to Knowt using the user's existing session.
 - `website/`: SvelteKit web tool (`adapter-static`, deployed to Vercel). User pastes data (vocab lists, JSON, CSV, TSV, Markdown tables, TOML); same export targets as the extension except Knowt. State encoded into the URL via lz-string.
+- `packages/qcards/` (`@qcards/core`): the export core both surfaces import, so it exists once. Holds the shared types, the Anki field mapping and package builder, the PDF exporters, and the card templates. Consumed as TypeScript source, so it has no build step of its own. The repo is a bun workspace with a single root `bun.lock`.
 - `assets/`: shared screenshots used by READMEs.
 
 Both surfaces are 100% client-side. No account, no server, no upload.
@@ -62,11 +63,9 @@ Past Anki community pushback (Discord, late Apr / early May 2026) was specifical
 
 The user's bar is "done right, not sprinted." Take time. Reason. Do not take shortcuts. The points below are non-negotiable for any non-trivial work anywhere in this repository, extension included.
 
-### Think out loud, always
+### Show your work in chat
 
-Never use hidden thinking / extended-thinking blocks for reasoning. Write all reasoning directly into the chat as visible prose. The user wants to see how conclusions are reached, not just the conclusion. It is fine, even encouraged, to correct yourself or change direction mid-thought. Live reasoning beats polished post-thought conclusions.
-
-This applies to every verb that implies thinking: "reason", "weigh", "analyze", "brainstorm", "explore", "consider", "design", "decide", "roleplay", "list possibilities". All of those are prose, not hidden blocks.
+When designing, weighing tradeoffs, or choosing an approach, explain how you reached your recommendation directly in the reply rather than only stating the conclusion. Calling out uncertainties, rejected options, or course corrections makes it easier to steer before code is written.
 
 ### Brainstorm 5 options before committing to a page or surface
 
@@ -127,18 +126,18 @@ User research established the words our audience actually uses. Match them in co
 - **Site tokens:** `src/lib/site.ts` exports `SITE_NAME`, `SITE_URL`, `SITE_TAGLINE`, etc. Use these. Never hardcode the site name or URL.
 - **State:** encoded into the URL with lz-string, which means a populated view is reproducible from a URL alone.
 - **Gate:** `bun run check` (Prettier check, ESLint, `svelte-kit sync`, svelte-check). `bun run format` to auto-format.
-- **Tests:** `bun test`. Note this is **not** part of `bun run check`, so run it separately whenever parsing or export logic changed. See 2.7.
+- **Tests:** run `bun test` from the **repo root**, not from `website/`. The export tests live in `packages/qcards/`, so running it inside `website/` silently covers only the parser. Not part of `bun run check` either way, so run it separately whenever parsing or export logic changed. See 2.7.
 
 ## 0.3 Extension (`extension/`)
 
 - **Platform:** Chrome extension, Manifest V3. Firefox port in progress; `build.ts` writes a per-target manifest from `public/manifest.json`.
 - **Build:** Bun (`bun run build`, `bun run watch`). No framework bundler beyond Vite for dev.
-- **Interactivity:** Alpine.js, **CSP build** (`@alpinejs/csp`). The manifest pins `script-src 'self' 'wasm-unsafe-eval'`, so no inline expressions and no `eval`. Alpine components must be registered, not written as inline strings.
+- **Interactivity:** Svelte 5 (runes), compiled by `svelte-plugin.ts` during the Bun build. The manifest pins `script-src 'self' 'wasm-unsafe-eval'`, and compiled Svelte contains no `eval` or `Function` constructor, so it satisfies that without a special build.
 - **Styling:** Tailwind CSS 4 via `src/styles/tailwind.css`. It defines the same shadcn token names as the website (`--color-background`, `--color-card`, `--color-primary`, `--color-ring`, `--radius`) with dark values, so sections 4 through 14 apply here unchanged.
 - **Key dependencies:** `ankipack` and `sql.js` (.apkg generation), `jspdf` (PDF), `idb` (IndexedDB cache for sets and media), `hyphen`.
 - **Permissions:** every entry in `permissions` and `host_permissions` is a thing we must justify in `store/permission-justifications.md`. Adding one is a product decision, not an implementation detail. See 1.7.
 - **Store assets:** `store/` holds the Chrome Web Store listing, permission justifications, privacy disclosures, and screenshots. Copy there follows the same vocabulary and honest-framing rules as everything else.
-- **Gate:** `bun run check` (Prettier check, ESLint, `tsc --noEmit`). `bun run format` to auto-format. `bun run test:pdf` exercises the PDF path.
+- **Gate:** `bun run check` (Prettier check, ESLint, `tsc --noEmit`). `bun run format` to auto-format. `bun run pdf:samples` writes sample PDFs to open by eye; it is not a test and asserts nothing.
 
 ## 0.4 Where to find what
 
@@ -324,7 +323,7 @@ Before building ANY custom component on the website, check whether shadcn-svelte
 2. It exists? Use it. Follow its patterns. Don't wrap it unnecessarily.
 3. It doesn't exist? Build a reusable component following the same patterns the library uses.
 
-The extension has no component library installed. Build its UI from the shared Tailwind tokens and keep the metrics in sections 4 through 7; do not pull shadcn-svelte into an Alpine surface.
+The extension has no component library installed. Build its UI from the shared Tailwind tokens and the components already in `src/popup/svelte/` (`Toggle`, `Combobox`, `ScreenHeader`, `icons/`), keeping the metrics in sections 4 through 7. Shared button and input class strings live in `ui-classes.ts`; use them rather than pasting a seventh copy.
 
 ### 2.3 Styling (Tailwind CSS) [4/5]
 
@@ -353,10 +352,11 @@ If one is ever added, no user-facing string may be hardcoded from that point on,
 - Prefer runes (`$derived`) over manual watchers
 - Use SvelteKit's form actions for form handling when appropriate
 
-**Alpine.js, CSP build (extension-only):**
+**Svelte 5 (extension popup):**
 
-- Components are registered with `Alpine.data(...)`, never written as inline expression strings. The manifest's CSP forbids the latter and it will fail silently in ways that look like a logic bug.
-- `x-cloak` is already handled in `tailwind.css`; use it rather than inventing a flash-prevention scheme.
+- Runes only (`$state`, `$derived`, `$props`, `$bindable`). Shared popup state lives in `src/popup/svelte/state.svelte.ts`.
+- `$state` wraps assigned objects in a Proxy, and Firefox's `runtime.sendMessage` refuses to structured-clone one. Anything crossing the popup/background boundary goes through `plainSet` first.
+- Component `<style>` blocks are refused by the build. Style with Tailwind classes.
 
 **General:**
 
@@ -365,7 +365,7 @@ If one is ever added, no user-facing string may be hardcoded from that point on,
 
 ### 2.7 Testing [3/5]
 
-The test runners are `bun test` in `website/` and `bun run test:pdf` in `extension/`. Follow the conventions already in `website/src/lib/parse.test.ts` for location, naming, and assertion style. Don't introduce a different testing framework as a side effect of writing one test.
+The test runner is `bun test` at the **repo root**. It covers every workspace; running it inside `website/` misses the export tests in `packages/qcards/`. CI runs it on every push and pull request, and the release workflow runs it before building, so a tag cannot ship what the suite rejects. Follow the conventions already in `website/src/lib/parse.test.ts` for location, naming, and assertion style. Tests live next to the code they cover, so a test moves when its module does. Don't introduce a different testing framework as a side effect of writing one test.
 
 **What to test:**
 
@@ -1117,5 +1117,5 @@ Before considering work complete:
 - [ ] ARIA labels on icon-only buttons, and no stale ones left behind
 - [ ] No new network call, permission, or host match without a stated reason
 - [ ] Tests cover the parser or converter edge case that prompted the change
-- [ ] `bun run check` clean on the surface(s) touched, plus `bun test` if parsing or export changed
+- [ ] `bun run check` clean on the surface(s) touched, plus `bun test` from the repo root if parsing or export changed
 - [ ] Matches existing patterns in the codebase

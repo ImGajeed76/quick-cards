@@ -39,7 +39,7 @@ HOW IT WORKS
 
 QuickCards talks to Quizlet's public web API directly from your browser, the same way the page itself does. There is no server on our side. Your cards do not leave your device unless you choose to import them to Knowt or download them.
 
-The Knowt import is opt-in. When you click the Knowt button, the extension reads the session cookie Knowt has already set on your browser, takes the access token out of it, and sends your set straight to Knowt's own GraphQL API. We never see the token, the cookie, or the cards.
+The Knowt import is opt-in. When you click the Knowt button, the extension reads the session cookie Knowt has already set on your browser, takes the session token out of it, and sends your set straight to Knowt's own GraphQL API (and, if the set has images, exchanges the token with Knowt's Cognito pool to upload those images to Knowt's S3 attachment bucket). We never see the token, the cookie, or the cards.
 
 PRIVACY
 

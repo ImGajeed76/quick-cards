@@ -1,86 +1,59 @@
-import type { MediaEntry } from "./anki-fields";
+import {
+  BlockedEgressError,
+  DEFAULT_MEDIA_BUDGET,
+  downloadWithPool,
+  fetchSetMedia,
+  readResponseBytes,
+} from "@qcards/core";
+import { allowedMediaHosts } from "$lib/allowed-media-hosts";
+import type { DownloadProgress, DownloadResult, MediaBudget, MediaEntry } from "@qcards/core";
 
-export interface DownloadProgress {
-  /** Phase: "download" while pulling media, "build" while sql.js is packing the .apkg. */
-  phase: "download" | "build";
-  /** Items completed so far in the current phase. */
-  done: number;
-  /** Total items in the current phase (0 in `build` phase). */
-  total: number;
-  /** How many items failed to download (skipped). */
-  failed: number;
-}
+export type { DownloadProgress, DownloadResult };
 
 /**
- * Download every URL in parallel (capped concurrency), emit a progress event
- * after each completion, and return a filename → bytes map. Failed downloads
- * are silently skipped: the corresponding `[sound:...]` / `<img src="...">`
- * field in the apkg simply references a missing file, which Anki tolerates
- * (audio is silently no-op, broken image shows the alt placeholder).
- *
- * Concurrency is intentionally modest. Quizlet's CDNs are fast enough that 6
- * parallel fetches saturate the link without tripping rate-limit heuristics.
+ * The website's media downloader: no session, and off-allowlist hosts load only
+ * if the user has agreed to them. The pool around it is shared.
  */
-export interface DownloadResult {
-  files: Map<string, Uint8Array>;
-  /** URLs that failed to download. Empty when everything succeeded. */
-  failedUrls: string[];
-}
-
 export async function downloadMedia(
   entries: MediaEntry[],
   onProgress?: (progress: DownloadProgress) => void,
-  concurrency = 6,
+  budget: MediaBudget = DEFAULT_MEDIA_BUDGET,
 ): Promise<DownloadResult> {
-  const files = new Map<string, Uint8Array>();
-  const failedUrls: string[] = [];
-  const total = entries.length;
+  // Collected here rather than in the pool: a refused host is a decision the
+  // user can act on, unlike a network error, which they can only be told about.
+  const blocked = new Set<string>();
+  const blockedUrls = new Set<string>();
 
-  if (total === 0) {
-    onProgress?.({ phase: "download", done: 0, total: 0, failed: 0 });
-    return { files, failedUrls };
-  }
+  const maxFileBytes = budget.maxFileBytes ?? DEFAULT_MEDIA_BUDGET.maxFileBytes;
 
-  let cursor = 0;
-  let done = 0;
-
-  onProgress?.({ phase: "download", done: 0, total, failed: 0 });
-
-  async function worker(): Promise<void> {
-    while (cursor < total) {
-      const entry = entries[cursor++];
-      if (!entry) continue;
-      const bytes = await fetchOne(entry.url);
-      if (bytes) {
-        files.set(entry.filename, bytes);
-      } else {
-        failedUrls.push(entry.url);
+  const fetchOne = async (url: string): Promise<Uint8Array | null> => {
+    try {
+      const res = await fetchSetMedia(url, {
+        provenance: "share-link",
+        userAllowedHosts: allowedMediaHosts(),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) return null;
+      return await readResponseBytes(res, maxFileBytes);
+    } catch (err) {
+      if (err instanceof BlockedEgressError && err.allowable) {
+        blocked.add(err.host);
+        blockedUrls.add(url);
       }
-      done++;
-      onProgress?.({ phase: "download", done, total, failed: failedUrls.length });
+      // Network errors, CORS rejections, non-allowable schemes/hosts, oversized
+      // responses, and aborted requests: all treated as skipped/failed downloads.
+      return null;
     }
-  }
+  };
 
-  await Promise.all(Array.from({ length: Math.min(concurrency, total) }, worker));
-
-  if (failedUrls.length > 0) {
-    console.warn(
-      `[QuickCards] ${failedUrls.length} media file(s) failed to download:\n` +
-        failedUrls.join("\n"),
-    );
-  }
-
-  return { files, failedUrls };
-}
-
-async function fetchOne(url: string): Promise<Uint8Array | null> {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    return new Uint8Array(await res.arrayBuffer());
-  } catch {
-    // Network errors, CORS rejections, aborted requests — all treated as
-    // skip. We never retry: a re-export will pick up the same URLs again.
-    return null;
-  }
+  const { files, failedUrls } = await downloadWithPool(entries, fetchOne, onProgress, 6, budget);
+  return {
+    files,
+    // A refused host is not a failed download: the request was never made. The
+    // pool cannot tell the two apart, so the subtraction happens here, where it
+    // can. Leaving it in both lists gives the user two toasts at once that
+    // prescribe different actions for one cause.
+    failedUrls: failedUrls.filter((url) => !blockedUrls.has(url)),
+    blockedHosts: [...blocked],
+  };
 }

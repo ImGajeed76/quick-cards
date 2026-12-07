@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only. The release workflow is the one that needs write and signing
+# rights; nothing here produces an artifact anyone consumes.
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.0"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # From the repo root on purpose. Running it inside website/ silently
+      # covers only the parser and misses every test in packages/qcards.
+      - name: Tests
+        run: bun test
+
+      - name: Extension check
+        working-directory: extension
+        run: bun run check
+
+      - name: Website check
+        working-directory: website
+        run: bun run check
+
+      # Both surfaces build, because a green type-check does not prove the
+      # bundlers agree: the extension stages a wasm file and writes a per-target
+      # manifest, and the website prerenders every route.
+      - name: Extension build
+        working-directory: extension
+        run: bun run build
+
+      - name: Website build
+        working-directory: website
+        run: bun run build
