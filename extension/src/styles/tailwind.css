@@ -1,5 +1,8 @@
 @import "tailwindcss";
-@source "../../src/**/*.{html,ts}";
+/* .svelte is load-bearing: every popup class lives in a component. Without it
+   Tailwind emits none of them anywhere its automatic detection does not
+   happen to reach, which is what the dev preview does. */
+@source "../../src/**/*.{html,ts,svelte}";
 
 @theme {
   --color-background: oklch(0.141 0.005 285.823);
@@ -24,10 +27,6 @@
 }
 
 @layer base {
-  [x-cloak] {
-    display: none !important;
-  }
-
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;

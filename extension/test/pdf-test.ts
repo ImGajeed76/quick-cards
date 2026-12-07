@@ -1,5 +1,5 @@
-import { saveFlashcardsPDF } from "../src/lib/pdf-flashcards";
-import { saveListPDF } from "../src/lib/pdf-list";
+import { saveFlashcardsPDF } from "@qcards/core/pdf-flashcards";
+import { saveListPDF } from "@qcards/core/pdf-list";
 import type { FlashcardSet } from "../src/lib/types";
 
 // Mock data with various lengths to test text fitting
@@ -142,4 +142,10 @@ async function runTests(): Promise<void> {
   console.log("\nDone! Open the PDF files to verify the output.");
 }
 
-runTests().catch(console.error);
+runTests().catch((err) => {
+  // Exit non-zero: this is a sample generator rather than a test, but a silent
+  // success on a thrown error is wrong either way. The assertions live in
+  // packages/qcards/src/pdf.test.ts.
+  console.error(err);
+  process.exit(1);
+});

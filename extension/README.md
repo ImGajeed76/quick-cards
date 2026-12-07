@@ -131,7 +131,7 @@ bun run build
 bun run dev
 
 # Generate test PDFs (output: test/output/)
-bun run test:pdf
+bun run pdf:samples
 ```
 
 ## Releasing
@@ -145,19 +145,42 @@ git push origin v1.7.0
 
 The manifest version is automatically patched to match the tag. Pre-release tags (e.g. `v2.0.0-beta.1`) are marked as pre-releases.
 
+### Verifying a release ZIP
+
+Each release ZIP is published with a build provenance attestation, signed by the
+workflow's own short-lived identity. There is no signing key, so there is none to
+leak. Check a downloaded ZIP with:
+
+```bash
+gh attestation verify quick-cards-chrome-v1.7.2.zip --repo ImGajeed76/quick-cards
+```
+
+That tells you which commit and which workflow run produced those exact bytes,
+so you do not have to take on trust that the upload matches the tagged source.
+
+**What it does not cover.** The Chrome Web Store re-signs the extension with
+Google's own key, and Firefox Add-ons does the same, so the file your browser
+installs is not the file that was attested. The attestation covers the ZIP on the
+GitHub release. Tying that to what a store serves means unpacking the installed
+extension and comparing it against the ZIP by hand.
+
+The build is also not byte-reproducible yet, so a third party cannot rebuild the
+tag and expect an identical ZIP. Until that is true, the attestation says "this
+workflow built this", not "anyone can independently derive this".
+
 ## How it works
 
 QuickCards fetches flashcard data directly from Quizlet's web API. Each export hits two endpoints: `/webapi/3.4/sets/{id}` for set metadata (title, languages, thumbnail, `lastModified` watermark) and `/webapi/3.4/studiable-item-documents` for the cards (paginated). No login or account beyond your existing Quizlet session is required.
 
 Both responses are cached in IndexedDB on the extension origin (separate from Quizlet's own storage). Subsequent exports of the same set are served from cache when the `lastModified` watermark matches, so unchanged sets do not re-hit the network. Downloaded media (images, user audio, TTS) is cached by URL with a 500 MB LRU cap; URLs are content-addressed, so cached bytes can never be stale.
 
-**Import to Knowt** uses the same trick in reverse. When you click the button, the extension reads Knowt's Cognito ID token from the cookie already set on `knowt.com`, decodes your user ID from it, and calls Knowt's AppSync GraphQL endpoint, the same one Knowt's own web app uses. Two mutations: one creates the set shell with your title and description, the second fills in the cards (chunked in batches of 100). Nothing is stored; the token never leaves your browser.
+**Import to Knowt** uses the same trick in reverse. When you click the button, the extension reads Knowt's Cognito ID token from the cookie already set on `knowt.com`, decodes your user ID from it, and calls Knowt's AppSync GraphQL endpoint, the same one Knowt's own web app uses. If the set contains images, it first exchanges that ID token with Knowt's Cognito Identity Pool for short-lived credentials and uploads each unique image to Knowt's S3 attachment bucket so Knowt can serve them from `assets.knowt.com`. Then two mutations run: one creates the set shell with your title and description, and the second fills in the cards and uploaded image URLs (chunked in batches of 100). Nothing is stored; the token is sent only to Knowt's AppSync and Cognito endpoints.
 
 ## Tech stack
 
 - [Bun](https://bun.sh) for build, bundle, and tests
 - [TypeScript](https://www.typescriptlang.org)
-- [Alpine.js](https://alpinejs.dev) (CSP build) for popup interactivity
+- [Svelte 5](https://svelte.dev) for popup interactivity, compiled at build time
 - [Tailwind CSS v4](https://tailwindcss.com) for styling
 - [jsPDF](https://github.com/parallax/jsPDF) for PDF generation
 - [hyphen](https://github.com/ytiurin/hyphen) for syllable-based word breaking in PDFs

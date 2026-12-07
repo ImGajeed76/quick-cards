@@ -28,10 +28,12 @@ Export flashcard sets from Quizlet to common file formats (PDF, Anki .apkg, TXT,
 
 **Why "Authentication information" is No, even though we touch a token:**
 Chrome's policy defines collection as transmitting data off the user's device.
-The Knowt session cookie is set by knowt.com, read locally, and sent only back
-to knowt.com via Knowt's own API. We don't store, log, copy, or transmit it to
-any server we control. This is direct browser-to-Knowt traffic that the user
-explicitly initiated.
+The Knowt session cookie is set by knowt.com, read locally, and sent only to
+Knowt's own AWS backend (Knowt's AppSync GraphQL API and, when importing a set
+with images, Knowt's Cognito Identity Pool to obtain temporary S3 upload
+credentials for Knowt's attachment bucket). We don't store, log, copy, or
+transmit it to any server we control. This is direct browser-to-Knowt traffic
+that the user explicitly initiated.
 
 **Why "User activity" is Yes:**
 Plausible records aggregated event counts (no PII, no IPs, no cookies) for

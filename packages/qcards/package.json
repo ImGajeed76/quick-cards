@@ -1,0 +1,29 @@
+{
+  "name": "@qcards/core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./anki": "./src/anki.ts",
+    "./pdf-list": "./src/pdf-list.ts",
+    "./pdf-flashcards": "./src/pdf-flashcards.ts",
+    "./templates/*": "./templates/*"
+  },
+  "dependencies": {
+    "ankipack": "^0.3.2",
+    "hyphen": "^1.14.1",
+    "jspdf": "^4.2.1",
+    "sql.js": "^1.14.1"
+  },
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/hyphen": "^1.14.0",
+    "@types/sql.js": "^1.4.11",
+    "eslint": "^10.2.1",
+    "globals": "^17.5.0",
+    "typescript-eslint": "^8.59.0"
+  }
+}

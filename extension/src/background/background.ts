@@ -5,28 +5,50 @@
 // data: URLs (the previous workaround) are blocked by Firefox's downloads API.
 // Blob URLs created here in the background page work in both Chrome and Firefox.
 
-import { generateFlashcardsPDF } from "../lib/pdf-flashcards";
-import { generateListPDF } from "../lib/pdf-list";
-import { buildAnkiPackage } from "../lib/anki-export";
+import { generateFlashcardsPDF } from "@qcards/core/pdf-flashcards";
+import { generateListPDF } from "@qcards/core/pdf-list";
+import { buildAnkiPackage } from "@qcards/core/anki";
+import { sanitizeFilename, downloadPdfImages } from "@qcards/core";
+import { downloadMedia } from "../lib/anki-media";
+import * as templates from "../lib/anki-templates";
 import { importToKnowt } from "../lib/knowt-api";
+import { hasDataCollectionConsent } from "../lib/firefox-consent";
 import type { FlashcardSet } from "../lib/types";
-import { fetchSetWithCache } from "../lib/quizlet-fetch";
+import { getCachedSet, putCachedSet, type CachedSet } from "../lib/cache";
+import { bytesToBase64 } from "../lib/media-codec";
+import { fetchSetWithCache, type SetCache } from "../lib/quizlet-fetch";
+import { cleanupStaleMediaCorsRules } from "../lib/tab-media";
 import initSqlJs, { type SqlJsStatic } from "sql.js";
 
+void cleanupStaleMediaCorsRules();
+
+const localSetCache: SetCache = {
+  get: getCachedSet,
+  put: putCachedSet,
+};
+
 // ── Message handler ─────────────────────────────────────
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function isDownloadCanceled(err: unknown): boolean {
+  return errorMessage(err).toLowerCase().includes("cancel");
+}
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.action === "generatePDF") {
     handlePDFGeneration(message.type, message.set)
-      .then(() => sendResponse({ ok: true }))
-      .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      .then(({ failedUrls, canceled }) => sendResponse({ ok: true, failedUrls, canceled }))
+      .catch((err) => sendResponse({ ok: false, error: errorMessage(err) }));
     return true; // keep channel open for async response
   }
 
   if (message.action === "downloadFile") {
     handleFileDownload(message.content, message.filename, message.mimeType)
       .then(() => sendResponse({ ok: true }))
-      .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      .catch((err) => sendResponse({ ok: false, error: errorMessage(err) }));
     return true;
   }
 
@@ -42,28 +64,66 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.action === "generateAnki") {
     handleAnkiGeneration(message.set, message.days, message.withPreset !== false)
-      .then(({ failedUrls }) => sendResponse({ ok: true, failedUrls }))
-      .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      .then(({ failedUrls, canceled }) => sendResponse({ ok: true, failedUrls, canceled }))
+      .catch((err) => sendResponse({ ok: false, error: errorMessage(err) }));
     return true;
   }
 
   if (message.action === "importToKnowt") {
-    importToKnowt(message.set)
-      .then((res) => sendResponse(res))
-      .catch((err) => sendResponse({ ok: false, error: String(err) }));
+    hasDataCollectionConsent("websiteContent")
+      .then((allowed) => {
+        if (!allowed) {
+          sendResponse({
+            ok: false,
+            error: "Firefox needs permission to send your cards to Knowt.",
+          });
+          return;
+        }
+        return importToKnowt(message.set).then((res) => sendResponse(res));
+      })
+      .catch((err) => sendResponse({ ok: false, error: errorMessage(err) }));
     return true;
   }
 
   if (message.action === "fetchSet") {
     const setId: string = message.setId;
-    fetchSetWithCache(setId)
+    fetchSetWithCache(setId, localSetCache)
       .then((set) => {
         if (set) sendResponse({ ok: true, set });
         else sendResponse({ ok: false, error: "set not found" });
       })
       .catch((err) => {
-        sendResponse({ ok: false, error: String(err) });
+        sendResponse({ ok: false, error: errorMessage(err) });
       });
+    return true;
+  }
+
+  if (message.action === "getCachedSet") {
+    const setId = typeof message.setId === "string" ? message.setId : "";
+    if (!setId) {
+      sendResponse({ ok: true, entry: null });
+      return false;
+    }
+    getCachedSet(setId)
+      .then((entry) => sendResponse({ ok: true, entry: entry ?? null }))
+      .catch(() => sendResponse({ ok: true, entry: null }));
+    return true;
+  }
+
+  if (message.action === "putCachedSet") {
+    const entry = message.entry as Partial<CachedSet> | undefined;
+    if (
+      !entry ||
+      typeof entry.setId !== "string" ||
+      typeof entry.lastModified !== "number" ||
+      !Array.isArray(entry.data?.cards)
+    ) {
+      sendResponse({ ok: false });
+      return false;
+    }
+    putCachedSet(entry as CachedSet)
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }));
     return true;
   }
 });
@@ -80,19 +140,32 @@ async function handleFileDownload(
 
 // ── PDF generation + download ───────────────────────────
 
-async function handlePDFGeneration(type: "list" | "cards", set: FlashcardSet): Promise<void> {
-  let doc;
-  let filename: string;
+async function handlePDFGeneration(
+  type: "list" | "cards",
+  set: FlashcardSet,
+): Promise<{ failedUrls: string[]; canceled: boolean }> {
+  // Same downloader the Anki export uses, so a set exported twice reads its
+  // images from the IndexedDB cache the second time.
+  const { images, failedUrls } = await downloadPdfImages(set, downloadMedia);
+  const renderFailed: string[] = [];
+  const onImageError = (url: string): void => {
+    renderFailed.push(url);
+  };
 
-  if (type === "list") {
-    doc = generateListPDF(set);
-    filename = `${set.title || "vocabulary"}-list.pdf`;
-  } else {
-    doc = generateFlashcardsPDF(set);
-    filename = `${set.title || "flashcards"}-cards.pdf`;
-  }
+  const doc =
+    type === "list"
+      ? generateListPDF(set, { images, onImageError })
+      : generateFlashcardsPDF(set, { images, onImageError });
+  const filename =
+    type === "list"
+      ? `${set.title || "vocabulary"}-list.pdf`
+      : `${set.title || "flashcards"}-cards.pdf`;
 
-  await downloadBlob(doc.output("blob"), filename);
+  const outcome = await downloadBlob(doc.output("blob"), filename);
+  return {
+    failedUrls: [...new Set([...failedUrls, ...renderFailed])],
+    canceled: outcome === "canceled",
+  };
 }
 
 // ── Anki export ─────────────────────────────────────────
@@ -112,13 +185,15 @@ async function handleAnkiGeneration(
   set: FlashcardSet,
   days: number,
   withPreset: boolean,
-): Promise<{ failedUrls: string[] }> {
+): Promise<{ failedUrls: string[]; canceled: boolean }> {
   const SQL = await getSQL();
   const { bytes, failedUrls } = await buildAnkiPackage({
     set,
     days,
     SQL,
     withPreset,
+    templates,
+    downloadMedia,
     onProgress: (progress) => {
       // Best-effort broadcast to whichever popup window is open. Fails
       // silently when the popup is closed (no listener) — the caller still
@@ -129,8 +204,8 @@ async function handleAnkiGeneration(
 
   const title = set.title || "flashcards";
   const blob = new Blob([new Uint8Array(bytes)], { type: "application/octet-stream" });
-  await downloadBlob(blob, `${title}.apkg`);
-  return { failedUrls };
+  const outcome = await downloadBlob(blob, `${title}.apkg`);
+  return { failedUrls, canceled: outcome === "canceled" };
 }
 
 // ── Helpers ─────────────────────────────────────────────
@@ -140,14 +215,19 @@ async function handleAnkiGeneration(
 // data: URLs. Branch per environment to keep both happy.
 const SUPPORTS_BLOB_URL = typeof URL !== "undefined" && typeof URL.createObjectURL === "function";
 
-async function downloadBlob(blob: Blob, filename: string): Promise<void> {
+async function downloadBlob(blob: Blob, filename: string): Promise<"ok" | "canceled"> {
   const safeName = sanitizeFilename(filename);
 
   if (!SUPPORTS_BLOB_URL) {
     const buf = await blob.arrayBuffer();
     const dataUrl = bytesToDataUrl(new Uint8Array(buf), blob.type || "application/octet-stream");
-    await chrome.downloads.download({ url: dataUrl, filename: safeName, saveAs: true });
-    return;
+    try {
+      await chrome.downloads.download({ url: dataUrl, filename: safeName, saveAs: true });
+      return "ok";
+    } catch (err) {
+      if (isDownloadCanceled(err)) return "canceled";
+      throw err;
+    }
   }
 
   const url = URL.createObjectURL(blob);
@@ -156,6 +236,7 @@ async function downloadBlob(blob: Blob, filename: string): Promise<void> {
     downloadId = await chrome.downloads.download({ url, filename: safeName, saveAs: true });
   } catch (err) {
     URL.revokeObjectURL(url);
+    if (isDownloadCanceled(err)) return "canceled";
     throw err;
   }
 
@@ -178,20 +259,9 @@ async function downloadBlob(blob: Blob, filename: string): Promise<void> {
     },
     5 * 60 * 1000,
   );
+  return "ok";
 }
 
 function bytesToDataUrl(bytes: Uint8Array, mimeType: string): string {
-  // Chunked base64. Spreading a large Uint8Array into fromCharCode overflows
-  // the argument limit.
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode.apply(null, chunk as unknown as number[]);
-  }
-  return `data:${mimeType};base64,${btoa(binary)}`;
-}
-
-function sanitizeFilename(name: string): string {
-  return name.replace(/[^a-z0-9\-_.]/gi, "_").slice(0, 200);
+  return `data:${mimeType};base64,${bytesToBase64(bytes)}`;
 }

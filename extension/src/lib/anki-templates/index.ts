@@ -1,19 +1,24 @@
-// Re-exports the template files as plain strings.
+// Loads the Anki card templates, which live once in @qcards/core/templates.
+//
+// This loader is per-surface on purpose. The templates cannot be imported from
+// shared code, because the two bundlers disagree on how to read a file as text:
+// Bun uses `with { type: "text" }`, Vite uses the `?raw` suffix, and `?raw`
+// fails outright in Bun's bundler (it works only in its runtime).
 //
 // Bun honors `with { type: "text" }` at runtime (the imported value IS a
 // string), but bun-types declares `*.html` as `HTMLBundle` for the dev-server
 // HTML-bundling path, so TypeScript flags the imports here. We cast through
 // `unknown` once and expose typed string constants for the rest of the code.
 
-import card1FrontRaw from "./card1-front.html" with { type: "text" };
-import card1BackRaw from "./card1-back.html" with { type: "text" };
-import card2FrontRaw from "./card2-front.html" with { type: "text" };
-import card2BackRaw from "./card2-back.html" with { type: "text" };
-import card3FrontRaw from "./card3-front.html" with { type: "text" };
-import card3BackRaw from "./card3-back.html" with { type: "text" };
-import card4FrontRaw from "./card4-front.html" with { type: "text" };
-import card4BackRaw from "./card4-back.html" with { type: "text" };
-import stylingRaw from "./styling.css" with { type: "text" };
+import card1FrontRaw from "@qcards/core/templates/card1-front.html" with { type: "text" };
+import card1BackRaw from "@qcards/core/templates/card1-back.html" with { type: "text" };
+import card2FrontRaw from "@qcards/core/templates/card2-front.html" with { type: "text" };
+import card2BackRaw from "@qcards/core/templates/card2-back.html" with { type: "text" };
+import card3FrontRaw from "@qcards/core/templates/card3-front.html" with { type: "text" };
+import card3BackRaw from "@qcards/core/templates/card3-back.html" with { type: "text" };
+import card4FrontRaw from "@qcards/core/templates/card4-front.html" with { type: "text" };
+import card4BackRaw from "@qcards/core/templates/card4-back.html" with { type: "text" };
+import stylingRaw from "@qcards/core/templates/styling.css" with { type: "text" };
 
 export const card1Front = card1FrontRaw as unknown as string;
 export const card1Back = card1BackRaw as unknown as string;

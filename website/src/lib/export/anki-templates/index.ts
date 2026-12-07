@@ -1,19 +1,21 @@
-// Re-exports the template files as plain strings.
+// Loads the Anki card templates, which live once in @qcards/core/templates.
 //
-// Vite resolves the `?raw` suffix natively, returning the file's content as a
-// string at build time. The extension's copy of this module uses Bun's
-// `with { type: "text" }` form because Bun bundles the extension; the two
-// dialects are different but the runtime shape is the same.
+// This loader is per-surface on purpose. The templates cannot be imported from
+// shared code, because the two bundlers disagree on how to read a file as text:
+// Vite uses the `?raw` suffix, Bun uses `with { type: "text" }`, and `?raw`
+// fails outright in Bun's bundler (it works only in its runtime). Keeping one
+// small loader on each side is cheaper than a codegen step that could drift
+// from the .html files.
 
-import card1Front from "./card1-front.html?raw";
-import card1Back from "./card1-back.html?raw";
-import card2Front from "./card2-front.html?raw";
-import card2Back from "./card2-back.html?raw";
-import card3Front from "./card3-front.html?raw";
-import card3Back from "./card3-back.html?raw";
-import card4Front from "./card4-front.html?raw";
-import card4Back from "./card4-back.html?raw";
-import styling from "./styling.css?raw";
+import card1Front from "@qcards/core/templates/card1-front.html?raw";
+import card1Back from "@qcards/core/templates/card1-back.html?raw";
+import card2Front from "@qcards/core/templates/card2-front.html?raw";
+import card2Back from "@qcards/core/templates/card2-back.html?raw";
+import card3Front from "@qcards/core/templates/card3-front.html?raw";
+import card3Back from "@qcards/core/templates/card3-back.html?raw";
+import card4Front from "@qcards/core/templates/card4-front.html?raw";
+import card4Back from "@qcards/core/templates/card4-back.html?raw";
+import styling from "@qcards/core/templates/styling.css?raw";
 
 export {
   card1Front,

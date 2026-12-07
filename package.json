@@ -1,0 +1,6 @@
+{
+  "name": "quickcards",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "website", "extension"]
+}

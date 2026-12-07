@@ -30,9 +30,16 @@
     type DateValue,
     type CalendarDate,
   } from "@internationalized/date";
-  import { decodePayload, decodeShareLink, encodeShareLink, type SharePayload } from "$lib/share";
+  import {
+    decodePayload,
+    decodeShareLink,
+    encodeShareLink,
+    ShareSizeError,
+    type SharePayload,
+  } from "$lib/share";
   import { generateSetId, looksLikeSetId, loadSet, saveSet } from "$lib/storage";
   import { track, bucketDays } from "$lib/analytics";
+  import { allowMediaHost } from "$lib/allowed-media-hosts";
   import {
     TERM_SEP_PRESETS,
     CARD_SEP_PRESETS,
@@ -45,6 +52,12 @@
   import type { Flashcard, FlashcardSet } from "$lib/export/types";
   import type { QuizletSetRef } from "$lib/parse";
   import { CWS_URL } from "$lib/site";
+  import {
+    plural,
+    recommendedPacePerDay,
+    buildFailedMediaLog,
+    MAX_REVIEW_INTERVAL_DAYS,
+  } from "@qcards/core";
 
   // ────────── State ──────────
 
@@ -98,7 +111,7 @@
 
   function setDaysFromInput(days: number) {
     if (!Number.isFinite(days) || days < 1) return;
-    ankiSelected = todayDate.add({ days });
+    ankiSelected = todayDate.add({ days: Math.min(Math.round(days), MAX_REVIEW_INTERVAL_DAYS) });
   }
 
   // ────────── Load on mount ──────────
@@ -203,9 +216,9 @@
 
   function warmExports(): void {
     const warm = () => {
-      void import("$lib/export/pdf-list");
-      void import("$lib/export/pdf-flashcards");
-      void import("$lib/export/anki");
+      void import("@qcards/core/pdf-list");
+      void import("@qcards/core/pdf-flashcards");
+      void import("@qcards/core/anki");
       void import("$lib/export/sql").then((m) => m.getSQL());
     };
     if (typeof requestIdleCallback === "function") {
@@ -281,8 +294,8 @@
 
   const recommendedPace = $derived.by(() => {
     if (!currentSet) return "";
-    const perDay = Math.max(1, Math.ceil(cardCount / Math.max(1, ankiDays * 0.6)));
-    return `Recommended pace: ~${perDay} card${perDay === 1 ? "" : "s"}/day`;
+    const perDay = recommendedPacePerDay(cardCount, ankiDays);
+    return `Recommended pace: ~${perDay} ${plural(perDay)}/day`;
   });
 
   // ────────── Copy ──────────
@@ -311,8 +324,57 @@
       if (outcome === "ok") track("Export", { format: kind });
     } catch (err) {
       console.error(`[QuickCards] ${kind} export failed:`, err);
+      toast.error("Export failed", {
+        description:
+          err instanceof Error ? err.message : "Something went wrong while generating the file.",
+      });
     } finally {
       busy = null;
+    }
+  }
+
+  function reportMediaOutcome(
+    formatLabel: string,
+    blockedHosts: string[],
+    failedUrls: string[],
+  ): void {
+    // A refused host is a decision the user can make, so it gets its own
+    // prompt rather than being folded into the generic failure log. Without
+    // this the only way to unblock a host would be a code change and a
+    // deploy, which is exactly the trap this is meant to avoid.
+    if (blockedHosts.length > 0) {
+      const hosts = blockedHosts.join(", ");
+      toast(`Media from ${hosts} was not loaded`, {
+        description:
+          "This set links media from a site QuickCards does not load by default. Allow it if you trust the source.",
+        duration: 12000,
+        action: {
+          label: "Allow and remember",
+          onClick: () => {
+            for (const host of blockedHosts) allowMediaHost(host);
+            toast("Allowed. Export again to include that media.");
+          },
+        },
+      });
+    }
+    if (failedUrls.length > 0) {
+      const count = failedUrls.length;
+      const log = buildFailedMediaLog({
+        setTitle: currentSet?.title ?? "Untitled set",
+        source: "website",
+        urls: failedUrls,
+        generatedAt: new Date(),
+      });
+      toast(`${count} media ${plural(count, "file")} couldn't be included`, {
+        description: `${formatLabel} saved without them. Copy the URL list for diagnosis.`,
+        duration: 8000,
+        action: {
+          label: "Copy log",
+          onClick: () => {
+            navigator.clipboard.writeText(log).catch(() => {});
+          },
+        },
+      });
     }
   }
 
@@ -344,29 +406,70 @@
   }
 
   function exportPdfList() {
-    runDownload("pdf-list", () =>
-      saveFile(
+    runDownload("pdf-list", async () => {
+      let failedUrls: string[] = [];
+      let blockedHosts: string[] = [];
+      const outcome = await saveFile(
         async () => {
-          const { generateListPDF } = await import("$lib/export/pdf-list");
-          return generateListPDF(currentSet as FlashcardSet).output("arraybuffer");
+          const [{ generateListPDF }, { downloadPdfImages }, { downloadMedia }] = await Promise.all(
+            [
+              import("@qcards/core/pdf-list"),
+              import("@qcards/core"),
+              import("$lib/export/anki-media"),
+            ],
+          );
+          const media = await downloadPdfImages(currentSet as FlashcardSet, downloadMedia);
+          failedUrls = [...media.failedUrls];
+          blockedHosts = media.blockedHosts;
+          const recordImageError = (url: string) => {
+            if (!failedUrls.includes(url)) failedUrls.push(url);
+          };
+          return generateListPDF(currentSet as FlashcardSet, {
+            images: media.images,
+            onImageError: recordImageError,
+          }).output("arraybuffer");
         },
         `${baseName}-list.pdf`,
         "application/pdf",
-      ),
-    );
+      );
+      if (outcome === "ok") {
+        reportMediaOutcome("PDF", blockedHosts, failedUrls);
+      }
+      return outcome;
+    });
   }
 
   function exportPdfFlashcards() {
-    runDownload("pdf-cards", () =>
-      saveFile(
+    runDownload("pdf-cards", async () => {
+      let failedUrls: string[] = [];
+      let blockedHosts: string[] = [];
+      const outcome = await saveFile(
         async () => {
-          const { generateFlashcardsPDF } = await import("$lib/export/pdf-flashcards");
-          return generateFlashcardsPDF(currentSet as FlashcardSet).output("arraybuffer");
+          const [{ generateFlashcardsPDF }, { downloadPdfImages }, { downloadMedia }] =
+            await Promise.all([
+              import("@qcards/core/pdf-flashcards"),
+              import("@qcards/core"),
+              import("$lib/export/anki-media"),
+            ]);
+          const media = await downloadPdfImages(currentSet as FlashcardSet, downloadMedia);
+          failedUrls = [...media.failedUrls];
+          blockedHosts = media.blockedHosts;
+          const recordImageError = (url: string) => {
+            if (!failedUrls.includes(url)) failedUrls.push(url);
+          };
+          return generateFlashcardsPDF(currentSet as FlashcardSet, {
+            images: media.images,
+            onImageError: recordImageError,
+          }).output("arraybuffer");
         },
         `${baseName}-cards.pdf`,
         "application/pdf",
-      ),
-    );
+      );
+      if (outcome === "ok") {
+        reportMediaOutcome("PDF", blockedHosts, failedUrls);
+      }
+      return outcome;
+    });
   }
 
   function exportAnki() {
@@ -374,20 +477,27 @@
     const withPreset = ankiPace;
     runDownload("anki", async () => {
       let failedUrls: string[] = [];
+      let blockedHosts: string[] = [];
       const outcome = await saveFile(
         async () => {
-          const [{ buildAnkiPackage }, { getSQL }] = await Promise.all([
-            import("$lib/export/anki"),
-            import("$lib/export/sql"),
-          ]);
+          const [{ buildAnkiPackage }, { getSQL }, { downloadMedia }, templates] =
+            await Promise.all([
+              import("@qcards/core/anki"),
+              import("$lib/export/sql"),
+              import("$lib/export/anki-media"),
+              import("$lib/export/anki-templates"),
+            ]);
           const SQL = await getSQL();
           const result = await buildAnkiPackage({
             set: currentSet as FlashcardSet,
             days: ankiDays,
             SQL,
             withPreset,
+            templates,
+            downloadMedia,
           });
           failedUrls = result.failedUrls;
+          blockedHosts = result.blockedHosts;
           return result.bytes;
         },
         `${baseName}.apkg`,
@@ -399,31 +509,7 @@
         // Anki tolerates missing media references; the .apkg still works, just
         // without the failed audio/images. Tell the user and offer the URL
         // list so they can diagnose if they care.
-        if (failedUrls.length > 0) {
-          const count = failedUrls.length;
-          const setTitle = currentSet?.title ?? "Untitled set";
-          // Same header shape as the extension popup so a log pasted into a
-          // bug report carries enough context on its own.
-          const log = [
-            "QuickCards failed media log",
-            `Generated: ${new Date().toISOString()}`,
-            `Set: ${JSON.stringify(setTitle)}`,
-            `Source: website`,
-            `Failed: ${count} URL${count === 1 ? "" : "s"}`,
-            "",
-            ...failedUrls,
-          ].join("\n");
-          toast(`${count} media ${count === 1 ? "file" : "files"} failed to download`, {
-            description: "Anki deck saved without them. Copy the URL list for diagnosis.",
-            duration: 8000,
-            action: {
-              label: "Copy log",
-              onClick: () => {
-                navigator.clipboard.writeText(log).catch(() => {});
-              },
-            },
-          });
-        }
+        reportMediaOutcome("Anki deck", blockedHosts, failedUrls);
       }
       return outcome;
     });
@@ -440,8 +526,20 @@
   // works for sets of any size.
   const SHARE_URL_MAX_BYTES = 16384;
 
+  function notifyShareTooBig(props: { bytes: number } | { uncompressedBytes: number }) {
+    track("Share link too big", props);
+    toast("This set is too big for a share link", {
+      description: "Download it as JSON or CSV and share the file instead.",
+      duration: 8000,
+      action: {
+        label: "Download JSON",
+        onClick: () => exportJson(),
+      },
+    });
+  }
+
   async function copyShareUrl() {
-    if (!currentSet) return;
+    if (!currentSet || cardCount === 0) return;
     try {
       await persistNow();
       // Strip the local ID before encoding. It's a key into the sender's
@@ -450,15 +548,7 @@
       const encoded = await encodeShareLink({ kind: "vocab", set: setForShare });
 
       if (encoded.length > SHARE_URL_MAX_BYTES) {
-        track("Share link too big", { bytes: encoded.length });
-        toast("This set is too big for a share link", {
-          description: "Download it as JSON or CSV and share the file instead.",
-          duration: 8000,
-          action: {
-            label: "Download JSON",
-            onClick: () => exportJson(),
-          },
-        });
+        notifyShareTooBig({ bytes: encoded.length });
         return;
       }
 
@@ -468,6 +558,10 @@
       track("Share link", { bytes: encoded.length });
       setTimeout(() => (shareCopied = false), 1500);
     } catch (err) {
+      if (err instanceof ShareSizeError) {
+        notifyShareTooBig({ uncompressedBytes: err.bytes });
+        return;
+      }
       console.error("[QuickCards] share link failed:", err);
       shareFailed = true;
       setTimeout(() => (shareFailed = false), 2200);
@@ -541,7 +635,7 @@
         <ArrowLeft />
         Back
       </Button>
-      <Button variant="ghost" size="sm" onclick={copyShareUrl}>
+      <Button variant="ghost" size="sm" onclick={copyShareUrl} disabled={cardCount === 0}>
         {#if shareCopied}
           <Check />
           Link copied
@@ -577,7 +671,7 @@
           />
           <span class="text-muted-foreground shrink-0 text-sm">
             <span class="text-foreground font-semibold tabular-nums">{cardCount}</span>
-            {cardCount === 1 ? "card" : "cards"}
+            {plural(cardCount)}
           </span>
         </div>
 
@@ -870,8 +964,11 @@
                   id="anki-days"
                   type="number"
                   min="1"
+                  max={MAX_REVIEW_INTERVAL_DAYS}
+                  step="1"
                   value={ankiDays}
                   oninput={(e) => setDaysFromInput(Number((e.target as HTMLInputElement).value))}
+                  onblur={(e) => ((e.target as HTMLInputElement).value = String(ankiDays))}
                   class="tabular-nums [-moz-appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
               </div>
@@ -879,8 +976,13 @@
               <div class="border-border flex justify-center rounded-md border">
                 <Calendar
                   type="single"
-                  bind:value={ankiSelected as CalendarDate}
+                  value={ankiSelected as CalendarDate}
+                  onValueChange={(next) => {
+                    if (next) ankiSelected = next;
+                  }}
+                  preventDeselect
                   minValue={todayDate.add({ days: 1 })}
+                  maxValue={todayDate.add({ days: MAX_REVIEW_INTERVAL_DAYS })}
                   class="bg-transparent"
                 />
               </div>

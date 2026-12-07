@@ -109,9 +109,17 @@
   }
 
   // ── Demo cycle ───────────────────────────────────────────────────────
+  const DEMO_DISPLAY_MS = 10_000;
+  const DEMO_FADE_MS = 320;
+
   let currentExample = $state<Example>(nextExample());
   let demoVisible = $state(true);
-  let demoHover = $state(false);
+  let isPreviewButtonHovered = $state(false);
+  let isPreviewButtonFocused = $state(false);
+  let demoInView = $state(false);
+  let demoProgress = $state(0);
+  let demoCycleKey = $state(0);
+  let demoWrapEl = $state<HTMLDivElement | null>(null);
   let previewOpen = $state(false);
   let previewFormat = $state<"txt" | "csv" | "json" | "pdf-list" | "pdf-cards" | "anki" | null>(
     null,
@@ -131,31 +139,98 @@
     })(),
   );
 
-  const cyclePaused = $derived(demoHover || previewOpen);
+  let docHidden = $state(false);
+  let demoElapsed = 0;
+
+  const isDemoHeld = $derived(isPreviewButtonHovered || isPreviewButtonFocused || previewOpen);
+  const cyclePaused = $derived(isDemoHeld || !demoInView || docHidden);
 
   onMount(() => {
-    const DISPLAY_MS = 4500;
-    const FADE_MS = 320;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    docHidden = document.visibilityState === "hidden";
+    const onVisibilityChange = () => {
+      docHidden = document.visibilityState === "hidden";
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
-    function schedule() {
-      timer = setTimeout(() => {
-        if (cyclePaused || document.visibilityState === "hidden") {
-          schedule();
-          return;
-        }
-        demoVisible = false;
-        timer = setTimeout(() => {
-          currentExample = nextExample(currentExample);
-          demoVisible = true;
-          schedule();
-        }, FADE_MS);
-      }, DISPLAY_MS);
+    let hasRevealedInView = false;
+    let observer: IntersectionObserver | null = null;
+    if (demoWrapEl && typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const visible = entries.some((e) => e.isIntersecting);
+          demoInView = visible;
+          if (visible && !hasRevealedInView) {
+            hasRevealedInView = true;
+            demoElapsed = 0;
+            demoProgress = 0;
+            demoCycleKey += 1;
+          }
+        },
+        { threshold: 0.25 },
+      );
+      observer.observe(demoWrapEl);
+    } else {
+      demoInView = true;
     }
 
-    schedule();
     return () => {
-      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      observer?.disconnect();
+    };
+  });
+
+  $effect(() => {
+    if (cyclePaused) {
+      demoVisible = true;
+      return;
+    }
+
+    let lastNow: number | null = null;
+    let raf = 0;
+    let fadeTimer: ReturnType<typeof setTimeout> | null = null;
+    let transitioning = false;
+
+    const tick = (now: number) => {
+      if (transitioning) return;
+      if (lastNow !== null) {
+        demoElapsed += Math.min(now - lastNow, 100);
+        demoProgress = Math.min(demoElapsed / DEMO_DISPLAY_MS, 1);
+        if (demoElapsed >= DEMO_DISPLAY_MS) {
+          transitioning = true;
+          demoElapsed = 0;
+          demoProgress = 1;
+          demoVisible = false;
+          fadeTimer = setTimeout(() => {
+            fadeTimer = null;
+            if (cyclePaused) {
+              demoVisible = true;
+              transitioning = false;
+              return;
+            }
+            currentExample = nextExample(currentExample);
+            demoCycleKey += 1;
+            demoProgress = 0;
+            demoVisible = true;
+            transitioning = false;
+            lastNow = null;
+            raf = requestAnimationFrame(tick);
+          }, DEMO_FADE_MS);
+          return;
+        }
+      }
+      lastNow = now;
+      raf = requestAnimationFrame(tick);
+    };
+
+    raf = requestAnimationFrame(tick);
+
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      if (fadeTimer) {
+        clearTimeout(fadeTimer);
+        demoVisible = true;
+        demoProgress = 0;
+      }
     };
   });
 
@@ -223,6 +298,9 @@
   );
 
   function openPreview(format: typeof previewFormat) {
+    // Modal overlay suppresses pointer leave on the button beneath it.
+    isPreviewButtonHovered = false;
+    isPreviewButtonFocused = false;
     previewFormat = format;
     previewOpen = true;
   }
@@ -235,7 +313,9 @@
   <meta property="og:description" content={description} />
   <meta name="twitter:title" content={title} />
   <meta name="twitter:description" content={description} />
-  <link rel="preconnect" href="https://api.github.com" crossorigin="anonymous" />
+  <!-- No preconnect to api.github.com: the star count is baked in at build, so
+       it would buy nothing and would contradict the privacy page, which says
+       your browser never contacts GitHub. -->
   <link rel="dns-prefetch" href="https://analytics.oseifert.ch" />
   <!-- eslint-disable svelte/no-at-html-tags — content is our own JSON.stringify output, no user input -->
   {@html appJsonLdHtml}
@@ -345,22 +425,28 @@
       </div>
 
       <div
+        bind:this={demoWrapEl}
         use:reveal={{ delay: 120 }}
         class="demo-wrap mt-14"
-        onmouseenter={() => (demoHover = true)}
-        onmouseleave={() => (demoHover = false)}
         role="region"
         aria-label="Paste to export demo"
       >
         <div class="demo-grid">
           <!-- Left: cycling input -->
           <div class="demo-panel">
+            <div class="demo-progress-track" aria-hidden="true">
+              <div
+                class="demo-progress-fill"
+                class:paused={isDemoHeld}
+                style="transform: scaleX({demoProgress})"
+              ></div>
+            </div>
             <div class="demo-panel-label">
               Paste
               <span class="demo-format-pill">{FORMAT_LABELS[currentExample.format]}</span>
             </div>
             <div class="demo-input" class:fading={!demoVisible}>
-              {#key currentExample.text}
+              {#key demoCycleKey}
                 <pre class="demo-code">{#each tokenized as t, i (i)}{#if t.isWord}<span
                         class="token"
                         style="animation-delay: {t.idx * 55}ms">{t.text}</span
@@ -381,7 +467,24 @@
                   </div>
                 {/each}
               </div>
-              <div class="demo-exports">
+              <div
+                class="demo-exports"
+                role="group"
+                aria-label="Export format previews"
+                onmouseenter={() => (isPreviewButtonHovered = true)}
+                onmouseleave={() => (isPreviewButtonHovered = false)}
+                onfocusin={(e) => {
+                  const target = e.target as HTMLElement | null;
+                  if (target?.matches(":focus-visible")) {
+                    isPreviewButtonFocused = true;
+                  }
+                }}
+                onfocusout={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    isPreviewButtonFocused = false;
+                  }
+                }}
+              >
                 <button type="button" class="demo-export-btn" onclick={() => openPreview("txt")}>
                   <Download class="size-3.5" /> TXT
                 </button>
@@ -730,6 +833,29 @@
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: none;
+  }
+
+  .demo-progress-track {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: color-mix(in oklch, var(--border) 70%, transparent);
+    pointer-events: none;
+  }
+
+  .demo-progress-fill {
+    width: 100%;
+    height: 100%;
+    background: var(--primary);
+    transform-origin: left center;
+    will-change: transform;
+    transition: opacity 150ms ease;
+  }
+
+  .demo-progress-fill.paused {
+    opacity: 0.45;
   }
 
   .demo-input,
