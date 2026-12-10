@@ -3,6 +3,7 @@
 Export Quizlet flashcards and vocab lists to PDF, Anki, TXT, CSV, JSON, or import them straight into Knowt. No account required, no server.
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/kjbjdolelcchfcmainniifnpkgikjfkc?label=chrome%20web%20store)](https://chromewebstore.google.com/detail/quickcards/kjbjdolelcchfcmainniifnpkgikjfkc)
+[![Firefox Add-ons](https://img.shields.io/amo/v/quickcards?label=firefox%20add-ons)](https://addons.mozilla.org/addon/quickcards/)
 [![Chrome Web Store users](https://img.shields.io/chrome-web-store/users/kjbjdolelcchfcmainniifnpkgikjfkc)](https://chromewebstore.google.com/detail/quickcards/kjbjdolelcchfcmainniifnpkgikjfkc)
 [![Chrome Web Store rating](https://img.shields.io/chrome-web-store/rating/kjbjdolelcchfcmainniifnpkgikjfkc)](https://chromewebstore.google.com/detail/quickcards/kjbjdolelcchfcmainniifnpkgikjfkc)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -12,10 +13,8 @@ Export Quizlet flashcards and vocab lists to PDF, Anki, TXT, CSV, JSON, or impor
 
 ## Two ways to use it
 
-**Chrome extension** ([install from the Chrome Web Store](https://chromewebstore.google.com/detail/quickcards/kjbjdolelcchfcmainniifnpkgikjfkc))
-Works directly on Quizlet set pages: floating banner, one-click copy, merge multiple open tabs, and one-click import into Knowt. Fetches cards from Quizlet's web API; the Knowt import uses your existing Knowt session, no extra login.
-
-> Also works in Firefox (sideload from the [release ZIP](https://github.com/ImGajeed76/quick-cards/releases) for now). A Firefox Add-ons listing is planned for the next major release.
+**Browser extension** ([Chrome Web Store](https://chromewebstore.google.com/detail/quickcards/kjbjdolelcchfcmainniifnpkgikjfkc) · [Firefox Add-ons](https://addons.mozilla.org/addon/quickcards/))
+Works directly on Quizlet set pages in Chrome, Edge, Brave, Opera, and Firefox: floating banner, one-click copy, merge multiple open tabs, and one-click import into Knowt. Fetches cards from Quizlet's web API; the Knowt import uses your existing Knowt session, no extra login.
 
 **Web** ([quickcards.org](https://quickcards.org))
 Paste a vocab list, JSON, CSV, TSV, Markdown table, or TOML and get exports. Nothing to install. Share the URL and the export reproduces on the other side.
@@ -53,7 +52,7 @@ QuickCards works as-is and bugs still get fixed. I am not actively building new 
 ## Repository layout
 
 ```
-├── extension/       Chrome extension, source, build, manifest
+├── extension/       Browser extension (Chrome & Firefox), source, build, manifest
 ├── website/         SvelteKit web app, hosted at quickcards.org
 ├── assets/          Shared screenshots
 └── LICENSE          MIT

@@ -3,12 +3,12 @@
   import { DESTINATIONS } from "@qcards/core";
   import { Button } from "$lib/components/ui/button";
   import Github from "$lib/components/icons/Github.svelte";
+  import ExtensionCta from "$lib/components/ExtensionCta.svelte";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
-  import { ArrowRight, ArrowUpRight, Trash2 } from "@lucide/svelte";
+  import { ArrowUpRight, Trash2 } from "@lucide/svelte";
   import { resolve } from "$app/paths";
-  import { track } from "$lib/analytics";
   import { allowedMediaHosts, forgetMediaHost } from "$lib/allowed-media-hosts";
-  import { SITE_NAME, SITE_AUTHOR, SITE_CONTACT_EMAIL as CONTACT_EMAIL, CWS_URL } from "$lib/site";
+  import { SITE_NAME, SITE_AUTHOR, SITE_CONTACT_EMAIL as CONTACT_EMAIL } from "$lib/site";
 
   const title = `Privacy Policy | ${SITE_NAME}`;
   const description = `What data ${SITE_NAME} touches and what we do (and don't do) with it.`;
@@ -32,10 +32,6 @@
   function removeMediaHost(host: string): void {
     forgetMediaHost(host);
     rememberedHosts = allowedMediaHosts();
-  }
-
-  function trackInstallClick(source: string): void {
-    track("Install CTA click", { source });
   }
 </script>
 
@@ -67,15 +63,7 @@
           <Github class="size-4" />
           <span class="hidden sm:inline">GitHub</span>
         </Button>
-        <Button
-          size="sm"
-          href={CWS_URL}
-          onclick={() => trackInstallClick("privacy-header")}
-          class="gap-2"
-        >
-          Add to Chrome
-          <ArrowRight class="size-4" />
-        </Button>
+        <ExtensionCta mode="header" size="sm" source="privacy-header" />
       </div>
     </nav>
   </header>

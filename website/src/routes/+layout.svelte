@@ -1,10 +1,16 @@
 <script lang="ts">
   import "./layout.css";
+  import { onMount } from "svelte";
   import { page } from "$app/state";
   import { SITE_URL, SITE_NAME } from "$lib/site";
+  import { browserState } from "$lib/browser-state.svelte";
   import { Toaster } from "$lib/components/ui/sonner";
 
   let { children } = $props();
+
+  onMount(() => {
+    browserState.init();
+  });
 
   const canonical = $derived(`${SITE_URL}${page.url.pathname}`);
   const ogImage = `${SITE_URL}/og.png`;

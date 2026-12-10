@@ -1,21 +1,17 @@
 <script lang="ts">
   import { Button } from "$lib/components/ui/button";
   import Github from "$lib/components/icons/Github.svelte";
+  import ExtensionCta from "$lib/components/ExtensionCta.svelte";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
   import { reveal } from "$lib/actions/reveal";
-  import { track } from "$lib/analytics";
   import { resolve } from "$app/paths";
-  import { ArrowRight, Puzzle, ClipboardPaste, Scissors, Printer } from "@lucide/svelte";
+  import { Puzzle, ClipboardPaste, Scissors, Printer } from "@lucide/svelte";
   import PdfFlashcardsPreview from "$lib/components/mockups/PdfFlashcardsPreview.svelte";
-  import { SITE_NAME, SITE_URL, CWS_URL } from "$lib/site";
+  import { SITE_NAME, SITE_URL } from "$lib/site";
 
   const title = `Print flashcards from Quizlet · ${SITE_NAME}`;
   const description =
     "Print double-sided flashcards from a Quizlet set or any vocab list. 2x4 grid, duplex print and cut, syllable-aware hyphenation. Free, no account, in your browser, open source.";
-
-  function trackInstallClick(source: string): void {
-    track("Install CTA click", { source });
-  }
 
   // Cards used by the hero PDF mockup. Page 1 (fronts) shows these
   // terms; the component derives the matching defs for the back face.
@@ -111,15 +107,7 @@
           <Github class="size-4" />
           <span class="hidden sm:inline">GitHub</span>
         </Button>
-        <Button
-          size="sm"
-          href={CWS_URL}
-          onclick={() => trackInstallClick("print-header")}
-          class="gap-2"
-        >
-          Add to Chrome
-          <ArrowRight class="size-4" />
-        </Button>
+        <ExtensionCta mode="header" size="sm" source="print-header" />
       </div>
     </nav>
   </header>
@@ -151,23 +139,15 @@
             or any vocab list.
           </p>
           <div class="mt-7 flex flex-wrap items-center gap-3">
-            <Button
-              href={CWS_URL}
-              onclick={() => trackInstallClick("print-hero")}
-              size="lg"
-              class="group h-12 gap-2 px-6 text-base"
-            >
-              <Puzzle class="size-4" />
-              Add to Chrome
-              <ArrowRight class="size-4 transition-transform group-hover:translate-x-0.5" />
-            </Button>
+            <ExtensionCta size="lg" source="print-hero" />
             <Button href={resolve("/tool")} variant="outline" size="lg" class="h-12 px-5 text-base">
               <ClipboardPaste class="size-4" />
               Paste a list
             </Button>
           </div>
           <p class="text-muted-foreground/80 mt-5 font-mono text-xs tracking-wide">
-            Free &nbsp;·&nbsp; A4 / US Letter &nbsp;·&nbsp; Open source
+            Free &nbsp;·&nbsp; A4 / US Letter &nbsp;·&nbsp; Open source &nbsp;·&nbsp; Chrome &amp;
+            Firefox
           </p>
         </div>
 
@@ -192,8 +172,7 @@
     <section class="px-6 py-16 sm:py-20" use:reveal>
       <div class="mx-auto grid max-w-4xl gap-4 sm:grid-cols-2 sm:gap-5">
         <a
-          href="https://chromewebstore.google.com/detail/quickcards/kjbjdolelcchfcmainniifnpkgikjfkc"
-          onclick={() => trackInstallClick("print-path-ext")}
+          href={resolve("/extension")}
           class="border-border hover:bg-card/80 hover:border-primary/40 group flex flex-col gap-3 rounded-lg border p-5 transition-colors"
         >
           <div class="flex items-center gap-3">
@@ -204,8 +183,8 @@
           </div>
           <div class="text-foreground text-base font-medium">Browser extension on the set page</div>
           <p class="text-muted-foreground text-sm leading-relaxed">
-            Open the set, click the QuickCards banner, pick PDF flashcards. PDF builds in your
-            browser and downloads.
+            Available for Chrome and Firefox. Open the set, click the QuickCards banner, pick PDF
+            flashcards. PDF builds in your browser and downloads.
           </p>
         </a>
         <a
@@ -282,16 +261,7 @@
           From a Quizlet set with the extension. From any list with the web tool.
         </p>
         <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
-          <Button
-            href={CWS_URL}
-            onclick={() => trackInstallClick("print-footer")}
-            size="lg"
-            class="group h-12 gap-2 px-6 text-base"
-          >
-            <Puzzle class="size-4" />
-            Add to Chrome
-            <ArrowRight class="size-4 transition-transform group-hover:translate-x-0.5" />
-          </Button>
+          <ExtensionCta size="lg" source="print-footer" />
           <Button href={resolve("/tool")} variant="outline" size="lg" class="h-12 px-5 text-base">
             <ClipboardPaste class="size-4" />
             Web tool

@@ -10,7 +10,7 @@ Section 0 covers the project, how we work, and the two surfaces' stacks. Section
 
 QuickCards is two surfaces sharing one brand:
 
-- `extension/`: browser extension (Chrome live, Firefox port in progress). Runs on quizlet.com, exports the open set (or merge of multiple open tabs) to Anki .apkg, PDF (vocab list, printable 2x4 cards), CSV, JSON, TXT, clipboard. Also one-click import to Knowt using the user's existing session.
+- `extension/`: browser extension (live on Chrome Web Store and Firefox Add-ons). Runs on quizlet.com, exports the open set (or merge of multiple open tabs) to Anki .apkg, PDF (vocab list, printable 2x4 cards), CSV, JSON, TXT, clipboard. Also one-click import to Knowt using the user's existing session.
 - `website/`: SvelteKit web tool (`adapter-static`, deployed to Vercel). User pastes data (vocab lists, JSON, CSV, TSV, Markdown tables, TOML); same export targets as the extension except Knowt. State encoded into the URL via lz-string.
 - `packages/qcards/` (`@qcards/core`): the export core both surfaces import, so it exists once. Holds the shared types, the Anki field mapping and package builder, the PDF exporters, and the card templates. Consumed as TypeScript source, so it has no build step of its own. The repo is a bun workspace with a single root `bun.lock`.
 - `assets/`: shared screenshots used by READMEs.
@@ -130,7 +130,7 @@ User research established the words our audience actually uses. Match them in co
 
 ## 0.3 Extension (`extension/`)
 
-- **Platform:** Chrome extension, Manifest V3. Firefox port in progress; `build.ts` writes a per-target manifest from `public/manifest.json`.
+- **Platform:** Chrome and Firefox extension, Manifest V3 (live on Chrome Web Store and Firefox Add-ons); `build.ts` writes a per-target manifest from `public/manifest.json`.
 - **Build:** Bun (`bun run build`, `bun run watch`). No framework bundler beyond Vite for dev.
 - **Interactivity:** Svelte 5 (runes), compiled by `svelte-plugin.ts` during the Bun build. The manifest pins `script-src 'self' 'wasm-unsafe-eval'`, and compiled Svelte contains no `eval` or `Function` constructor, so it satisfies that without a special build.
 - **Styling:** Tailwind CSS 4 via `src/styles/tailwind.css`. It defines the same shadcn token names as the website (`--color-background`, `--color-card`, `--color-primary`, `--color-ring`, `--radius`) with dark values, so sections 4 through 14 apply here unchanged.

@@ -8,36 +8,31 @@
     ChevronDown,
     ChevronRight,
     Download,
-    Puzzle,
     ClipboardPaste,
     FileText,
   } from "@lucide/svelte";
   import Github from "$lib/components/icons/Github.svelte";
+  import ExtensionCta from "$lib/components/ExtensionCta.svelte";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
   import ProjectStatusNote from "$lib/components/ProjectStatusNote.svelte";
   import PdfFlashcardsPreview from "$lib/components/mockups/PdfFlashcardsPreview.svelte";
   import PdfListPreview from "$lib/components/mockups/PdfListPreview.svelte";
   import AnkiCardsPreview from "$lib/components/mockups/AnkiCardsPreview.svelte";
-  import { track } from "$lib/analytics";
   import { reveal } from "$lib/actions/reveal";
   import { nextExample, FORMAT_LABELS, type Example } from "$lib/demo";
   import { formatCards, toCsv } from "$lib/export/formatting";
-  import { SITE_NAME, SITE_URL, SITE_TAGLINE, CWS_URL } from "$lib/site";
+  import { SITE_NAME, SITE_URL, SITE_TAGLINE } from "$lib/site";
 
   const title = `${SITE_NAME} · ${SITE_TAGLINE}`;
   const description =
     "Two free, open-source tools for getting your flashcards anywhere they need to go. Browser extension for Quizlet, web tool for any pasted data. Export to Anki (.apkg), PDF, CSV, JSON, or import straight into Knowt.";
-
-  function trackInstallClick(source: string): void {
-    track("Install CTA click", { source });
-  }
 
   const appJsonLd = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     name: SITE_NAME,
     applicationCategory: "BrowserApplication",
-    operatingSystem: "Chrome, Edge, Brave, Opera",
+    operatingSystem: "Chrome, Edge, Brave, Opera, Firefox",
     url: SITE_URL,
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
   };
@@ -346,15 +341,13 @@
           <span class="tabular-nums">{formatStars(displayStars)}</span>
         {/if}
       </Button>
-      <Button
+      <ExtensionCta
+        mode="header"
         variant="outline"
         size="sm"
-        href={CWS_URL}
-        onclick={() => trackInstallClick("header")}
+        source="header"
         class="rounded-full"
-      >
-        Get the extension
-      </Button>
+      />
     </header>
 
     <!-- Main hero. Brand-first hub. The two distinct surfaces are surfaced
@@ -371,15 +364,7 @@
         </p>
 
         <div class="mt-10 flex flex-wrap items-center justify-center gap-3">
-          <Button
-            href={CWS_URL}
-            onclick={() => trackInstallClick("home-hero")}
-            size="lg"
-            class="h-12 gap-2 px-6 text-base"
-          >
-            <Puzzle class="size-4" />
-            Add to Chrome
-          </Button>
+          <ExtensionCta size="lg" source="home-hero" />
           <Button
             href={resolve("/tool")}
             variant="outline"
@@ -393,6 +378,7 @@
 
         <p class="text-muted-foreground/80 mt-8 font-mono text-xs tracking-wide">
           Free &nbsp;·&nbsp; No account &nbsp;·&nbsp; No upload &nbsp;·&nbsp; Open source
+          &nbsp;·&nbsp; Chrome &amp; Firefox
         </p>
       </div>
     </main>
@@ -656,16 +642,13 @@
             </span>
             <h2 class="text-3xl font-semibold tracking-tight">On Quizlet? Skip the paste step.</h2>
             <p class="text-muted-foreground mt-4 text-[15px] leading-7">
-              The extension runs on quizlet.com pages and exports the open set with one click. Anki
-              deck file (.apkg) with images and audio bundled, printable PDF, CSV, JSON, or direct
-              import into Knowt using your existing session. Optionally merges multiple open Quizlet
-              tabs into one deck, with deduplication.
+              Available for Chrome and Firefox. It runs on quizlet.com pages and exports the open
+              set with one click: Anki deck file (.apkg) with images and audio bundled, printable
+              PDF, CSV, JSON, or direct import into Knowt using your existing session. Optionally
+              merges multiple open Quizlet tabs into one deck, with deduplication.
             </p>
             <div class="mt-6 flex flex-wrap gap-3">
-              <Button href={CWS_URL} onclick={() => trackInstallClick("home-body")}>
-                <Puzzle />
-                Add to Chrome
-              </Button>
+              <ExtensionCta source="home-body" />
               <Button variant="outline" href={resolve("/extension")}>
                 Read more
                 <ArrowRight class="size-4" />

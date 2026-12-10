@@ -2,11 +2,10 @@
   import { Button } from "$lib/components/ui/button";
   import * as Accordion from "$lib/components/ui/accordion";
   import Github from "$lib/components/icons/Github.svelte";
+  import ExtensionCta from "$lib/components/ExtensionCta.svelte";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
-  import { ArrowRight, Puzzle } from "@lucide/svelte";
   import { resolve } from "$app/paths";
-  import { SITE_NAME, SITE_URL, CWS_URL } from "$lib/site";
-  import { track } from "$lib/analytics";
+  import { SITE_NAME, SITE_URL } from "$lib/site";
   import { reveal } from "$lib/actions/reveal";
 
   const title = `Knowt Only Imports 100 Quizlet Cards? Here's the Fix`;
@@ -82,7 +81,7 @@
     "@type": "SoftwareApplication",
     name: SITE_NAME,
     applicationCategory: "BrowserApplication",
-    operatingSystem: "Chrome, Edge, Brave, Opera",
+    operatingSystem: "Chrome, Edge, Brave, Opera, Firefox",
     url: SITE_URL,
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
   };
@@ -92,10 +91,6 @@
   const breadcrumbJsonLdHtml = `<script type="application/ld+json">${JSON.stringify(breadcrumbJsonLd)}<\/script>`;
   const appJsonLdHtml = `<script type="application/ld+json">${JSON.stringify(appJsonLd)}<\/script>`;
   /* eslint-enable no-useless-escape */
-
-  function trackInstallClick(source: string): void {
-    track("Install CTA click", { source });
-  }
 
   // Card content for the data-loss visualization. Knowt's stack holds
   // the first 6 (basic terms that survive the 100-card cap). QuickCards
@@ -192,15 +187,7 @@
           <Github class="size-4" />
           <span class="hidden sm:inline">GitHub</span>
         </Button>
-        <Button
-          size="sm"
-          href={CWS_URL}
-          onclick={() => trackInstallClick("knowt-header")}
-          class="gap-2"
-        >
-          Add to Chrome
-          <ArrowRight class="size-4" />
-        </Button>
+        <ExtensionCta mode="header" size="sm" source="knowt-header" />
       </div>
     </nav>
   </header>
@@ -239,16 +226,7 @@
             </p>
 
             <div class="mt-8 flex flex-wrap items-center gap-3">
-              <Button
-                href={CWS_URL}
-                onclick={() => trackInstallClick("knowt-hero")}
-                size="lg"
-                class="group h-12 gap-2 px-6 text-base"
-              >
-                <Puzzle class="size-4" />
-                Add to Chrome
-                <ArrowRight class="size-4 transition-transform group-hover:translate-x-0.5" />
-              </Button>
+              <ExtensionCta size="lg" source="knowt-hero" />
               <Button
                 href={resolve("/quizlet-to-anki")}
                 variant="outline"
@@ -259,7 +237,8 @@
               </Button>
             </div>
             <p class="text-muted-foreground/80 mt-6 font-mono text-xs tracking-wide">
-              Free &nbsp;·&nbsp; No account &nbsp;·&nbsp; Open source
+              Free &nbsp;·&nbsp; No account &nbsp;·&nbsp; Open source &nbsp;·&nbsp; Chrome &amp;
+              Firefox
             </p>
           </div>
 
@@ -582,16 +561,7 @@
             Or skip Knowt entirely. Anki, PDF, CSV, JSON, TXT, your call.
           </p>
           <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <Button
-              href={CWS_URL}
-              onclick={() => trackInstallClick("knowt-footer")}
-              size="lg"
-              class="group h-12 gap-2 px-6 text-base"
-            >
-              <Puzzle class="size-4" />
-              Add to Chrome
-              <ArrowRight class="size-4 transition-transform group-hover:translate-x-0.5" />
-            </Button>
+            <ExtensionCta size="lg" source="knowt-footer" />
           </div>
           <div
             class="text-muted-foreground/70 mt-7 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs"

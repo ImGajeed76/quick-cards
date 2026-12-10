@@ -2,13 +2,11 @@
   import { Button } from "$lib/components/ui/button";
   import { HoverCard, HoverCardTrigger, HoverCardContent } from "$lib/components/ui/hover-card";
   import Github from "$lib/components/icons/Github.svelte";
+  import ExtensionCta from "$lib/components/ExtensionCta.svelte";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
   import { reveal } from "$lib/actions/reveal";
-  import { track } from "$lib/analytics";
   import { resolve } from "$app/paths";
   import {
-    ArrowRight,
-    Puzzle,
     ChevronRight,
     ClipboardPaste,
     Image as ImageIcon,
@@ -23,15 +21,11 @@
     Trash2,
     Info,
   } from "@lucide/svelte";
-  import { SITE_NAME, SITE_URL, CWS_URL } from "$lib/site";
+  import { SITE_NAME, SITE_URL } from "$lib/site";
 
   const title = `Convert Quizlet to Anki · ${SITE_NAME}`;
   const description =
     "How to convert a Quizlet set to an Anki deck file (.apkg) with images and audio. Browser extension, web tool, or Quizlet's export, depending on your situation. Free, no account, open source.";
-
-  function trackInstallClick(source: string): void {
-    track("Install CTA click", { source });
-  }
 
   // Reader-mood prompts. Each one anchors a section below. Phrasing matches
   // what real users actually say in r/Anki and AnkiForums threads, so this
@@ -92,7 +86,7 @@
       {
         "@type": "HowToStep",
         name: "Install QuickCards",
-        text: "Add the QuickCards browser extension from the Chrome Web Store, or sideload the release ZIP for Firefox.",
+        text: "Add the QuickCards browser extension from the Chrome Web Store or Firefox Add-ons.",
       },
       {
         "@type": "HowToStep",
@@ -151,15 +145,7 @@
           <Github class="size-4" />
           <span class="hidden sm:inline">GitHub</span>
         </Button>
-        <Button
-          size="sm"
-          href={CWS_URL}
-          onclick={() => trackInstallClick("q2a-header")}
-          class="gap-2"
-        >
-          Add to Chrome
-          <ArrowRight class="size-4" />
-        </Button>
+        <ExtensionCta mode="header" size="sm" source="q2a-header" />
       </div>
     </nav>
   </header>
@@ -235,20 +221,16 @@
           <p class="text-muted-foreground mt-4 leading-relaxed">
             Add the
             <a
-              href="https://chromewebstore.google.com/detail/quickcards/kjbjdolelcchfcmainniifnpkgikjfkc"
-              onclick={() => trackInstallClick("q2a-exam")}
+              href={resolve("/extension")}
               class="text-foreground hover:text-primary underline-offset-2 hover:underline"
             >
               QuickCards extension</a
             >
-            to Chrome. Open your Quizlet set. Click the banner. Pick Anki. Open the .apkg with Anki on
-            whatever device you'll study on. You're now drilling.
+            to Chrome or Firefox. Open your Quizlet set. Click the banner. Pick Anki. Open the .apkg with
+            Anki on whatever device you'll study on. You're now drilling.
           </p>
           <div class="mt-7 flex flex-wrap gap-3">
-            <Button href={CWS_URL} onclick={() => trackInstallClick("q2a-exam-cta")}>
-              <Puzzle class="size-4" />
-              Add to Chrome
-            </Button>
+            <ExtensionCta source="q2a-exam-cta" />
             <Button href={resolve("/extension")} variant="ghost">
               More about the extension
               <ChevronRight class="size-4" />
@@ -346,10 +328,7 @@
             QuickCards reads any set your browser can render. Including teacher's sets.
           </p>
           <div class="mt-7">
-            <Button href={CWS_URL} onclick={() => trackInstallClick("q2a-teacher-cta")}>
-              <Puzzle class="size-4" />
-              Add to Chrome
-            </Button>
+            <ExtensionCta source="q2a-teacher-cta" />
           </div>
         </div>
       </div>
@@ -597,16 +576,7 @@
         <div class="mt-12 text-center">
           <h3 class="text-3xl font-semibold tracking-tight sm:text-4xl">Ready to convert?</h3>
           <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <Button
-              href={CWS_URL}
-              onclick={() => trackInstallClick("q2a-footer")}
-              size="lg"
-              class="group h-12 gap-2 px-6 text-base"
-            >
-              <Puzzle class="size-4" />
-              Add to Chrome
-              <ArrowRight class="size-4 transition-transform group-hover:translate-x-0.5" />
-            </Button>
+            <ExtensionCta size="lg" source="q2a-footer" />
             <Button href={resolve("/tool")} variant="outline" size="lg" class="h-12 px-5 text-base">
               <ClipboardPaste class="size-4" />
               Web tool instead
