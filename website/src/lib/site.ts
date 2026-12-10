@@ -10,3 +10,4 @@ export const SITE_REPO = "https://github.com/ImGajeed76/quick-cards";
 export const SITE_CONTACT_EMAIL = "quickcards@alias.oseifert.ch";
 export const CWS_URL =
   "https://chromewebstore.google.com/detail/quickcards/kjbjdolelcchfcmainniifnpkgikjfkc";
+export const AMO_URL = "https://addons.mozilla.org/addon/quickcards/";

@@ -5,8 +5,8 @@
   "redirects": [
     {
       "source": "/install",
-      "destination": "https://chromewebstore.google.com/detail/quickcards/kjbjdolelcchfcmainniifnpkgikjfkc",
-      "permanent": true
+      "destination": "/extension#install",
+      "permanent": false
     }
   ],
   "headers": [

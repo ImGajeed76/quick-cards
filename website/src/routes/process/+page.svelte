@@ -20,7 +20,6 @@
     Download,
     LoaderCircle,
     Plus,
-    Puzzle,
     Trash2,
   } from "@lucide/svelte";
   import { toast } from "svelte-sonner";
@@ -51,7 +50,7 @@
   } from "$lib/export/formatting";
   import type { Flashcard, FlashcardSet } from "$lib/export/types";
   import type { QuizletSetRef } from "$lib/parse";
-  import { CWS_URL } from "$lib/site";
+  import ExtensionCta from "$lib/components/ExtensionCta.svelte";
   import {
     plural,
     recommendedPacePerDay,
@@ -594,10 +593,7 @@
     </p>
 
     <div class="mt-8 flex flex-wrap gap-3">
-      <Button href={CWS_URL}>
-        <Puzzle />
-        Add to Chrome
-      </Button>
+      <ExtensionCta source="process-quizlet" />
       <Button variant="outline" href="/">
         <ArrowLeft />
         Back to paste

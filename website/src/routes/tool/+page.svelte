@@ -12,7 +12,8 @@
   import { parseInput } from "$lib/parse";
   import { encodePayload, type SharePayload } from "$lib/share";
   import { generateSetId, saveSet } from "$lib/storage";
-  import { SITE_NAME, SITE_URL, CWS_URL } from "$lib/site";
+  import ExtensionCta from "$lib/components/ExtensionCta.svelte";
+  import { SITE_NAME, SITE_URL } from "$lib/site";
 
   const title = `${SITE_NAME} tool · Convert flashcard data to Anki, PDF, CSV, JSON`;
   const description =
@@ -597,16 +598,13 @@ Osmosis<span class="text-primary/70">,</span><span class="text-muted-foreground"
             <div class="flex-1">
               <h3 class="text-foreground text-lg font-medium">Coming from Quizlet directly?</h3>
               <p class="text-muted-foreground mt-1.5 text-sm leading-relaxed">
-                The browser extension runs on quizlet.com and exports a set in one click, with
-                images and audio bundled into the .apkg. Skips the paste step entirely.
+                The Chrome and Firefox extension runs on quizlet.com and exports a set in one click,
+                with images and audio bundled into the .apkg. Skips the paste step entirely.
               </p>
             </div>
             <div class="flex flex-shrink-0 flex-wrap gap-2">
               <Button href={resolve("/extension")} variant="outline" size="sm">Read more</Button>
-              <Button href={CWS_URL} size="sm" class="gap-1.5">
-                Add to Chrome
-                <ArrowRight class="size-3.5" />
-              </Button>
+              <ExtensionCta size="sm" source="tool-callout" />
             </div>
           </div>
         </div>

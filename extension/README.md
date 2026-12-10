@@ -5,6 +5,7 @@ Browser extension (Chrome and Firefox) to export Quizlet flashcards quickly.
 Copy to clipboard, download as PDF, Anki, TXT, CSV, or JSON, or import directly into your Knowt account, all from a clean dark-themed popup.
 
 [<img src="store/cws-badge.png" alt="Available in the Chrome Web Store" height="58">](https://chromewebstore.google.com/detail/quickcards/kjbjdolelcchfcmainniifnpkgikjfkc)
+[<img src="store/amo-badge.svg" alt="Get the Add-on for Firefox" height="58">](https://addons.mozilla.org/addon/quickcards/)
 
 > Also available as a web app at **[quickcards.org](https://quickcards.org)**. Paste vocab lists, JSON, or CSV and get the same exports, no install.
 
@@ -79,11 +80,10 @@ Double-sided 2x4 grid with cut guides. Print, fold, study.
 
 ## Install
 
-The extension lives in the Chrome Web Store. One click and you're done:
+Install with one click from either store (Chrome, Edge, Brave, Opera via Chrome Web Store; Firefox via Firefox Add-ons):
 
 [<img src="store/cws-badge.png" alt="Available in the Chrome Web Store" height="58">](https://chromewebstore.google.com/detail/quickcards/kjbjdolelcchfcmainniifnpkgikjfkc)
-
-> **Firefox:** not yet on the Firefox Add-ons store. A listing is planned for the next major release. For now, sideload via the release ZIP (see below).
+[<img src="store/amo-badge.svg" alt="Get the Add-on for Firefox" height="58">](https://addons.mozilla.org/addon/quickcards/)
 
 ### Sideload (manual install)
 

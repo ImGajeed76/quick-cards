@@ -2,23 +2,20 @@
   import { onMount } from "svelte";
   import { Button } from "$lib/components/ui/button";
   import Github from "$lib/components/icons/Github.svelte";
+  import ExtensionCta from "$lib/components/ExtensionCta.svelte";
+  import ExtensionStorePair from "$lib/components/ExtensionStorePair.svelte";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
   import ProjectStatusNote from "$lib/components/ProjectStatusNote.svelte";
   import { reveal } from "$lib/actions/reveal";
-  import { track } from "$lib/analytics";
   import { resolve } from "$app/paths";
-  import { ArrowRight, Puzzle, MoreHorizontal, Play, Lock } from "@lucide/svelte";
-  import { SITE_NAME, SITE_URL, CWS_URL, SITE_REPO } from "$lib/site";
+  import { MoreHorizontal, Play, Lock } from "@lucide/svelte";
+  import { SITE_NAME, SITE_URL, CWS_URL, AMO_URL, SITE_REPO } from "$lib/site";
 
   let { data } = $props();
 
   const title = `${SITE_NAME} extension · One-click Quizlet to Anki, PDF, CSV, JSON, Knowt`;
   const description =
-    "Browser extension that runs on any Quizlet set page. One click and the set is yours: Anki deck file (.apkg) with images and audio bundled, printable PDF, CSV, JSON, TXT, or directly into your Knowt account. Free, no account, open source.";
-
-  function trackInstallClick(source: string): void {
-    track("Install CTA click", { source });
-  }
+    "Browser extension for Chrome and Firefox that runs on any Quizlet set page. One click and the set is yours: Anki deck file (.apkg) with images and audio bundled, printable PDF, CSV, JSON, TXT, or directly into your Knowt account. Free, no account, open source.";
 
   // svelte-ignore state_referenced_locally
   let displayStars = $state<number | null>(data.stars);
@@ -49,12 +46,12 @@
     "@type": "SoftwareApplication",
     name: `${SITE_NAME} (extension)`,
     applicationCategory: "BrowserApplication",
-    operatingSystem: "Chrome, Edge, Brave, Opera, Firefox (sideload)",
+    operatingSystem: "Chrome, Edge, Brave, Opera, Firefox",
     url: `${SITE_URL}/extension`,
     description,
-    installUrl: CWS_URL,
+    installUrl: [CWS_URL, AMO_URL],
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-    sameAs: [SITE_REPO, CWS_URL],
+    sameAs: [SITE_REPO, CWS_URL, AMO_URL],
   };
   const faqJsonLd = {
     "@context": "https://schema.org",
@@ -89,7 +86,7 @@
         name: "Is QuickCards available for Firefox?",
         acceptedAnswer: {
           "@type": "Answer",
-          text: "Yes via sideload from the GitHub releases. Chrome, Edge, Brave, and Opera install directly from the Chrome Web Store.",
+          text: "Yes, directly from Firefox Add-ons. Chrome, Edge, Brave, and Opera install from the Chrome Web Store.",
         },
       },
       {
@@ -168,15 +165,7 @@
             <span class="hidden sm:inline">GitHub</span>
           {/if}
         </Button>
-        <Button
-          size="sm"
-          href={CWS_URL}
-          onclick={() => trackInstallClick("ext-header")}
-          class="gap-2"
-        >
-          Add to Chrome
-          <ArrowRight class="size-4" />
-        </Button>
+        <ExtensionCta mode="header" size="sm" source="ext-header" />
       </div>
     </nav>
   </header>
@@ -317,16 +306,8 @@
           </div>
         </div>
 
-        <div class="mt-12 flex flex-col items-center text-center">
-          <Button
-            href={CWS_URL}
-            onclick={() => trackInstallClick("ext-hero")}
-            size="lg"
-            class="h-12 gap-2 px-6 text-base"
-          >
-            <Puzzle class="size-4" />
-            Add to Chrome
-          </Button>
+        <div id="install" class="mt-12 flex scroll-mt-24 flex-col items-center text-center">
+          <ExtensionStorePair source="ext-hero" />
           <div
             class="text-muted-foreground/80 mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-mono text-xs"
           >
@@ -336,12 +317,7 @@
             <span>·</span>
             <span>Open source</span>
             <span>·</span>
-            <a
-              href="https://github.com/ImGajeed76/quick-cards/tree/main/extension#sideload-manual-install"
-              class="hover:text-foreground underline-offset-2 hover:underline"
-            >
-              Firefox? Sideload
-            </a>
+            <span>Chrome &amp; Firefox</span>
           </div>
         </div>
       </div>
@@ -480,25 +456,7 @@
           Installs in about 10 seconds. Lives only on quizlet.com pages. No data leaves your
           browser.
         </p>
-        <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <Button
-            href={CWS_URL}
-            onclick={() => trackInstallClick("ext-footer")}
-            size="lg"
-            class="h-12 gap-2 px-6 text-base"
-          >
-            <Puzzle class="size-4" />
-            Add to Chrome
-          </Button>
-          <Button
-            href="https://github.com/ImGajeed76/quick-cards/tree/main/extension#sideload-manual-install"
-            variant="outline"
-            size="lg"
-            class="h-12 px-5 text-base"
-          >
-            Firefox / sideload
-          </Button>
-        </div>
+        <ExtensionStorePair source="ext-footer" class="mt-8" />
         <div class="text-muted-foreground/70 mt-8 text-xs">
           Open source, MIT licensed.
           <a
